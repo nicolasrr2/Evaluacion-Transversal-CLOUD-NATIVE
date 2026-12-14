@@ -1,11 +1,13 @@
 $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$kafkaContainer = 'pedidos360-kafka-1'
+$projectName = 'pedidos360-eft'
+$composeFile = Join-Path $PSScriptRoot 'docker-compose.yml'
+$composePrefix = @('compose', '-p', $projectName, '-f', $composeFile)
 $bootstrap = 'kafka1:29092,kafka2:29092,kafka3:29092'
-$hostBootstrap = 'localhost:9092,localhost:9093,localhost:9094'
+$hostBootstrap = 'localhost:19092,localhost:19093,localhost:19094'
 $suffix = [Guid]::NewGuid().ToString('N').Substring(0, 10)
-$prefix = "ev3-lab-$suffix"
+$prefix = "eft-lab-$suffix"
 $eventsTopic = "$prefix-events"
 $analyticsTopic = "$prefix-analytics"
 $exhaustEventsTopic = "$prefix-retry-events"
@@ -41,7 +43,8 @@ New-Item -ItemType Directory -Path $logDirectory | Out-Null
 function Invoke-KafkaCommand {
     param([string[]] $Arguments)
 
-    $output = & docker exec $script:kafkaContainer @Arguments 2>&1
+    $composeArguments = $script:composePrefix + @('exec', '-T', 'kafka1') + $Arguments
+    $output = & docker @composeArguments 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "Kafka command failed ($LASTEXITCODE): $($Arguments -join ' ')`n$($output -join "`n")"
     }
@@ -101,9 +104,12 @@ function Send-LabRecord {
     )
 
     $line = "$Key`:$Json"
-    $line | & docker exec -i $script:kafkaContainer kafka-console-producer `
-        --bootstrap-server $script:bootstrap --topic $Topic `
-        --property parse.key=true --property key.separator=:
+    $composeArguments = $script:composePrefix + @(
+        'exec', '-T', '-i', 'kafka1', 'kafka-console-producer',
+        '--bootstrap-server', $script:bootstrap, '--topic', $Topic,
+        '--property', 'parse.key=true', '--property', 'key.separator=:'
+    )
+    $line | & docker @composeArguments
     if ($LASTEXITCODE -ne 0) {
         throw "Could not publish synthetic lab event to $Topic."
     }
@@ -354,15 +360,16 @@ try {
     Wait-LabTopicCount "$analyticsTopic.DLT" 3
 
     $duplicateMetrics = "$analyticsTopic`:$validAnalytics"
-    $duplicateMetrics | & docker exec -i $kafkaContainer kafka-console-producer `
-        --bootstrap-server $bootstrap --topic $analyticsTopic `
-        --property parse.key=true --property key.separator=:
+    $composeArguments = $composePrefix + @(
+        'exec', '-T', '-i', 'kafka1', 'kafka-console-producer',
+        '--bootstrap-server', $bootstrap, '--topic', $analyticsTopic,
+        '--property', 'parse.key=true', '--property', 'key.separator=:'
+    )
+    $duplicateMetrics | & docker @composeArguments
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not publish the synthetic duplicate analytics records.'
     }
-    $duplicateMetrics | & docker exec -i $kafkaContainer kafka-console-producer `
-        --bootstrap-server $bootstrap --topic $analyticsTopic `
-        --property parse.key=true --property key.separator=:
+    $duplicateMetrics | & docker @composeArguments
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not publish the second synthetic duplicate analytics record.'
     }
@@ -394,7 +401,7 @@ try {
     Write-Output "PASS: duplicate eventId/sourceEventId produced one persisted metric for request $requestId"
     Write-Output "PASS: synthetic analytics metrics JSON/DTO/type DLT records: $(Get-LabTopicCount "$analyticsTopic.DLT")"
     Write-Output "PASS: exhausted publisher retries routed the second source event to $exhaustEventsTopic.DLT"
-    Write-Output "Synthetic lab only: all messages used unique ev3-lab-$suffix topics and an in-memory metrics database."
+    Write-Output "Synthetic lab only: all messages used unique eft-lab-$suffix topics and an in-memory metrics database."
 }
 finally {
     $cleanupErrors = @()

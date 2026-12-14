@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$BackendUrl = "http://127.0.0.1:8080",
-    [string]$MetricsUrl = "http://127.0.0.1:8085"
+    [string]$MetricsUrl = "http://127.0.0.1:28085",
+    [string]$ProjectName = "pedidos360-eft"
 )
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
+$composeFile = Join-Path $PSScriptRoot "docker-compose.yml"
+$composePrefix = @("compose", "-p", $ProjectName, "-f", $composeFile)
 $testRunId = [Guid]::NewGuid().ToString("N")
 $temporaryDirectory = Join-Path $env:TEMP "pedidos360-ev3-e2e-$testRunId"
 $startedProcesses = New-Object System.Collections.Generic.List[System.Diagnostics.Process]
@@ -131,14 +134,17 @@ function Get-KafkaRecords {
     $previousErrorActionPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $output = & docker exec pedidos360-kafka-1 kafka-console-consumer `
-            --bootstrap-server kafka1:29092 `
-            --topic $Topic `
-            --from-beginning `
-            --timeout-ms 3000 `
-            --max-messages 10000 `
-            --property print.key=true `
-            --property key.separator="|" 2>&1
+        $composeArguments = $script:composePrefix + @(
+            "exec", "-T", "kafka1", "kafka-console-consumer",
+            "--bootstrap-server", "kafka1:29092",
+            "--topic", $Topic,
+            "--from-beginning",
+            "--timeout-ms", "3000",
+            "--max-messages", "10000",
+            "--property", "print.key=true",
+            "--property", "key.separator=|"
+        )
+        $output = & docker @composeArguments 2>&1
         $consumerExitCode = $LASTEXITCODE
     }
     finally {
@@ -201,10 +207,18 @@ function Assert-Equal {
 try {
     New-Item -ItemType Directory -Path $temporaryDirectory | Out-Null
 
+    foreach ($service in @("kafka1", "kafka2", "kafka3")) {
+        $containerId = (& docker @composePrefix ps -q $service 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($containerId)) {
+            throw "Required Kafka service '$service' is not running in Compose project '$ProjectName'."
+        }
+        $state = & docker inspect $containerId --format "{{.State.Status}}" 2>$null
+        if ($LASTEXITCODE -ne 0 -or $state -ne "running") {
+            throw "Required Kafka service '$service' is not running in Compose project '$ProjectName'."
+        }
+    }
+
     foreach ($container in @(
-        "pedidos360-kafka-1",
-        "pedidos360-kafka-2",
-        "pedidos360-kafka-3",
         "pedidos360-rabbitmq-1",
         "pedidos360-rabbitmq-2",
         "pedidos360-rabbitmq-3"
@@ -364,7 +378,7 @@ public sealed class Pedidos360LocalJwksServer : IDisposable
     $env:RABBITMQ_USERNAME = $rabbitUser
     $env:RABBITMQ_PASSWORD = $rabbitPassword
     $env:KAFKA_ENABLED = "true"
-    $env:KAFKA_BOOTSTRAP_SERVERS = "localhost:9092,localhost:9093,localhost:9094"
+    $env:KAFKA_BOOTSTRAP_SERVERS = "localhost:19092,localhost:19093,localhost:19094"
     $env:COGNITO_ISSUER = $issuer
     $env:COGNITO_CLIENT_ID = $clientId
 
@@ -647,7 +661,8 @@ FOR EACH ROW EXECUTE FUNCTION $functionName();
     }
     Wait-ForLog -Path $notificationApp.Stdout -Text "ACK enviado: solicitudId=$rollbackId"
 
-    & docker restart pedidos360-kafka-metrics-service-1 | Out-Null
+    $composeArguments = $composePrefix + @("restart", "metrics-service")
+    & docker @composeArguments | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Metrics Service could not be restarted for the persistence check."
     }

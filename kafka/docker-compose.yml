@@ -1,4 +1,4 @@
-name: pedidos360-kafka
+name: pedidos360-eft
 
 x-kafka-app-environment: &kafka-app-environment
   APP_KAFKA_ENABLED: "true"
@@ -9,7 +9,7 @@ x-kafka-app-environment: &kafka-app-environment
   KAFKA_RETRY_MULTIPLIER: 2.0
 
 x-broker-env: &broker-env
-  KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+  KAFKA_ZOOKEEPER_CONNECT: zookeeper1:2181,zookeeper2:2181,zookeeper3:2181
   KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
   KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
   KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
@@ -26,16 +26,54 @@ x-broker-env: &broker-env
   KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
 
 services:
-  zookeeper:
+  zookeeper1:
     image: confluentinc/cp-zookeeper:7.9.11
-    container_name: pedidos360-zookeeper
     environment:
+      ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_SERVERS: "zookeeper1:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,srvr,mntr"
       KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
     volumes:
-      - zookeeper-data:/var/lib/zookeeper/data
-      - zookeeper-log:/var/lib/zookeeper/log
+      - zookeeper1-data:/var/lib/zookeeper/data
+      - zookeeper1-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD", "cub", "zk-ready", "localhost:2181", "10"]
+      interval: 15s
+      timeout: 15s
+      retries: 10
+
+  zookeeper2:
+    image: confluentinc/cp-zookeeper:7.9.11
+    environment:
+      ZOOKEEPER_SERVER_ID: 2
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_SERVERS: "zookeeper1:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,srvr,mntr"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+    volumes:
+      - zookeeper2-data:/var/lib/zookeeper/data
+      - zookeeper2-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD", "cub", "zk-ready", "localhost:2181", "10"]
+      interval: 15s
+      timeout: 15s
+      retries: 10
+
+  zookeeper3:
+    image: confluentinc/cp-zookeeper:7.9.11
+    environment:
+      ZOOKEEPER_SERVER_ID: 3
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_SERVERS: "zookeeper1:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,srvr,mntr"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+    volumes:
+      - zookeeper3-data:/var/lib/zookeeper/data
+      - zookeeper3-log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD", "cub", "zk-ready", "localhost:2181", "10"]
       interval: 15s
@@ -44,20 +82,23 @@ services:
 
   kafka1:
     image: confluentinc/cp-kafka:7.9.11
-    container_name: pedidos360-kafka-1
     depends_on:
-      zookeeper:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
         condition: service_healthy
     ports:
-      - "127.0.0.1:9092:9092"
+      - "127.0.0.1:19092:9092"
     environment:
       <<: *broker-env
       KAFKA_BROKER_ID: 1
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka1:29092,EXTERNAL://localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka1:29092,EXTERNAL://localhost:19092
     volumes:
       - kafka1-data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD", "cub", "kafka-ready", "-b", "localhost:9092", "1", "10"]
+      test: ["CMD", "cub", "kafka-ready", "-b", "kafka1:29092", "1", "10"]
       interval: 15s
       timeout: 15s
       retries: 10
@@ -65,20 +106,23 @@ services:
 
   kafka2:
     image: confluentinc/cp-kafka:7.9.11
-    container_name: pedidos360-kafka-2
     depends_on:
-      zookeeper:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
         condition: service_healthy
     ports:
-      - "127.0.0.1:9093:9092"
+      - "127.0.0.1:19093:9092"
     environment:
       <<: *broker-env
       KAFKA_BROKER_ID: 2
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka2:29092,EXTERNAL://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka2:29092,EXTERNAL://localhost:19093
     volumes:
       - kafka2-data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD", "cub", "kafka-ready", "-b", "localhost:9092", "1", "10"]
+      test: ["CMD", "cub", "kafka-ready", "-b", "kafka2:29092", "1", "10"]
       interval: 15s
       timeout: 15s
       retries: 10
@@ -86,20 +130,23 @@ services:
 
   kafka3:
     image: confluentinc/cp-kafka:7.9.11
-    container_name: pedidos360-kafka-3
     depends_on:
-      zookeeper:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
         condition: service_healthy
     ports:
-      - "127.0.0.1:9094:9092"
+      - "127.0.0.1:19094:9092"
     environment:
       <<: *broker-env
       KAFKA_BROKER_ID: 3
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka3:29092,EXTERNAL://localhost:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka3:29092,EXTERNAL://localhost:19094
     volumes:
       - kafka3-data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD", "cub", "kafka-ready", "-b", "localhost:9092", "1", "10"]
+      test: ["CMD", "cub", "kafka-ready", "-b", "kafka3:29092", "1", "10"]
       interval: 15s
       timeout: 15s
       retries: 10
@@ -144,7 +191,7 @@ services:
       KAFKA_CONSUMER_GROUP_ID: pedidos360-metrics
       METRICS_DATASOURCE_URL: jdbc:h2:file:/data/metrics;DB_CLOSE_ON_EXIT=FALSE
     ports:
-      - "127.0.0.1:8085:8085"
+      - "127.0.0.1:28085:8085"
     volumes:
       - metrics-data:/data
 
@@ -163,26 +210,29 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
       KAFKA_ADMIN_TIMEOUT_MS: 5000
     ports:
-      - "127.0.0.1:8086:8086"
+      - "127.0.0.1:28086:8086"
 
   kafka-ui:
     image: provectuslabs/kafka-ui:v0.7.2
-    container_name: pedidos360-kafka-ui
     depends_on:
       - kafka1
       - kafka2
       - kafka3
     ports:
-      - "127.0.0.1:8088:8080"
+      - "127.0.0.1:18088:8080"
     environment:
-      KAFKA_CLUSTERS_0_NAME: Pedidos360-EV3
+      KAFKA_CLUSTERS_0_NAME: Pedidos360-EFT
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka1:29092,kafka2:29092,kafka3:29092
-      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper1:2181,zookeeper2:2181,zookeeper3:2181
       DYNAMIC_CONFIG_ENABLED: "false"
 
 volumes:
-  zookeeper-data:
-  zookeeper-log:
+  zookeeper1-data:
+  zookeeper1-log:
+  zookeeper2-data:
+  zookeeper2-log:
+  zookeeper3-data:
+  zookeeper3-log:
   kafka1-data:
   kafka2-data:
   kafka3-data:

@@ -39,7 +39,7 @@ Rabbit Admin: API administrativa independiente de RabbitMQ
 Kafka Admin: API administrativa local de los brokers EV3
 ```
 
-La arquitectura cloud del diagrama corresponde a recursos desplegados y verificados. El flujo Kafka y sus garantías se describen en [README-EV3.md](README-EV3.md) y permanecen locales; no se atribuye Kafka a AWS.
+La arquitectura cloud del diagrama corresponde a recursos desplegados y verificados. El flujo Kafka EV3 y sus garantías se describen en [README-EV3.md](README-EV3.md); la topología aislada para el bloque Kafka de la EFT está en [README-EFT.md](README-EFT.md). Ambos permanecen locales; no se atribuye Kafka a AWS.
 
 ## Tecnologías y componentes
 
@@ -195,7 +195,7 @@ $proxyPath = Join-Path $env:TEMP "pedidos360-angular-proxy.json"
 npm start -- --proxy-config $proxyPath
 ```
 
-El proxy solo resuelve el origen del navegador; reenvía el Bearer token y no desactiva la validación JWT ni los scopes. No versionar el proxy ni la modificación temporal de `config.json`; restaurar la configuración al terminar. El flujo cloud (Amplify/Cognito/API Gateway) y las pruebas Kafka locales son demostraciones separadas: las pruebas locales usan JWT sintéticos de laboratorio, no una sesión Cognito. Para incorporar Kafka, iniciar los servicios y consumers con el procedimiento de [README-EV3.md](README-EV3.md); no habilitar Kafka por defecto ni en el backend cloud.
+El proxy solo resuelve el origen del navegador; reenvía el Bearer token y no desactiva la validación JWT ni los scopes. No versionar el proxy ni la modificación temporal de `config.json`; restaurar la configuración al terminar. El flujo cloud (Amplify/Cognito/API Gateway) y las pruebas Kafka locales son demostraciones separadas: las pruebas locales usan JWT sintéticos de laboratorio, no una sesión Cognito. Para el clúster aislado EFT, siga [README-EFT.md](README-EFT.md); la arquitectura/evidencia histórica EV3 está en [README-EV3.md](README-EV3.md). No habilitar Kafka por defecto ni en el backend cloud.
 
 ## Pruebas y estado de QA
 
@@ -374,6 +374,7 @@ La consulta SQL directa de las filas ID 1 e ID 2 no se realizó. RDS es privado 
 | `kafka/` | Docker Compose, inicialización de topics y pruebas E2E |
 | `terraform/recovery-block008/` | Copia aislada Terraform para recuperación AWS; state local no versionado |
 | `.github/workflows/` | Workflows de compilación y despliegues manuales |
-| `README-EV3.md` | Diseño, comandos, evidencias y rúbrica de los componentes Kafka EV3 |
+| `README-EV3.md` | Diseño y evidencias históricas de los componentes Kafka EV3 |
+| `README-EFT.md` | Topología Kafka EFT aislada, comandos y validador del clúster |
 
 

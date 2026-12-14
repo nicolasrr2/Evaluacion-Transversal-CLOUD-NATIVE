@@ -2,6 +2,8 @@
 
 Este documento describe exclusivamente los componentes Kafka incorporados para EV3. La arquitectura base EV2 (Angular, backend, PostgreSQL, Cognito/JWT y RabbitMQ), ejecución general y estado cloud están en el [README principal](README.md).
 
+> En la rama `eft-final`, este documento conserva el diseño y las evidencias históricas de EV3. La configuración actual de `kafka/docker-compose.yml` es el proyecto aislado EFT: los comandos, puertos y nombres de contenedor descritos aquí corresponden al entorno EV3 anterior. Para iniciar y validar EFT, use [README-EFT.md](README-EFT.md); no reutilice volúmenes Kafka/ZooKeeper de EV3.
+
 ## Alcance y arquitectura
 
 Kafka es un flujo local opcional. El backend EV3 mantiene su productor desactivado por defecto (`KAFKA_ENABLED=false`), de modo que EV2 conserva su comportamiento RabbitMQ. Cuando se habilita expresamente:

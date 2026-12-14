@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
-    [string]$BaseUrl = "http://127.0.0.1:8086"
+    [string]$BaseUrl = "http://127.0.0.1:28086",
+    [string]$ProjectName = "pedidos360-eft"
 )
 
 $ErrorActionPreference = "Stop"
-$topic = "ev3-admin-test-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-$group = "ev3-admin-test-group-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$composeFile = Join-Path $PSScriptRoot "docker-compose.yml"
+$composePrefix = @("compose", "-p", $ProjectName, "-f", $composeFile)
+$topic = "eft-admin-test-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$group = "eft-admin-test-group-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $base = $BaseUrl.TrimEnd("/")
 $consumerProcess = $null
 $topicCreated = $false
@@ -51,7 +54,8 @@ function Invoke-KafkaCli([string[]]$Arguments) {
     $previousErrorActionPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $output = & docker exec pedidos360-kafka-1 @Arguments 2>&1
+        $composeArguments = $script:composePrefix + @("exec", "-T", "kafka1") + $Arguments
+        $output = & docker @composeArguments 2>&1
         $exitCode = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $previousErrorActionPreference
@@ -95,9 +99,13 @@ function Wait-TopicListed([int]$TimeoutSeconds = 15) {
 }
 
 try {
-    $containerState = & docker inspect pedidos360-kafka-1 --format "{{.State.Status}}" 2>&1
+    $containerId = (& docker @composePrefix ps -q kafka1 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($containerId)) {
+        throw "Required Kafka service kafka1 is not running in Compose project '$ProjectName'."
+    }
+    $containerState = & docker inspect $containerId --format "{{.State.Status}}" 2>&1
     if ($LASTEXITCODE -ne 0 -or $containerState -ne "running") {
-        throw "Required container pedidos360-kafka-1 is not running."
+        throw "Required Kafka service kafka1 is not running in Compose project '$ProjectName'."
     }
 
     $cluster = Invoke-Json "GET" "$base/admin/cluster" $null
@@ -173,15 +181,16 @@ try {
     } 409 "DUPLICATE"
 
     $groupMayExist = $true
-    $consumerProcess = Start-Process -FilePath "docker" -ArgumentList @(
-        "exec", "pedidos360-kafka-1", "kafka-console-consumer",
+    $consumerArguments = $composePrefix + @(
+        "exec", "-T", "kafka1", "kafka-console-consumer",
         "--bootstrap-server", "kafka1:29092",
         "--topic", $topic,
         "--group", $group,
         "--consumer-property", "session.timeout.ms=6000",
         "--consumer-property", "heartbeat.interval.ms=2000",
         "--timeout-ms", "10000"
-    ) -PassThru -WindowStyle Hidden
+    )
+    $consumerProcess = Start-Process -FilePath "docker" -ArgumentList $consumerArguments -PassThru -WindowStyle Hidden
     $activeGroup = Wait-ConsumerGroupMembers $true
     $groupCreated = $true
 
@@ -213,15 +222,16 @@ try {
 
     $modified = Invoke-Json "PUT" "$base/admin/groups/$group/offsets" $offsetUpdate
     Write-Output ("INACTIVE_OFFSET_UPDATED " + ($modified | ConvertTo-Json -Compress))
-    $consumerProcess = Start-Process -FilePath "docker" -ArgumentList @(
-        "exec", "pedidos360-kafka-1", "kafka-console-consumer",
+    $consumerArguments = $composePrefix + @(
+        "exec", "-T", "kafka1", "kafka-console-consumer",
         "--bootstrap-server", "kafka1:29092",
         "--topic", $topic,
         "--group", $group,
         "--consumer-property", "session.timeout.ms=6000",
         "--consumer-property", "heartbeat.interval.ms=2000",
         "--timeout-ms", "10000"
-    ) -PassThru -WindowStyle Hidden
+    )
+    $consumerProcess = Start-Process -FilePath "docker" -ArgumentList $consumerArguments -PassThru -WindowStyle Hidden
     $null = Wait-ConsumerGroupMembers $true
     $effectiveOffsets = Invoke-Json "GET" "$base/admin/groups/$group/offsets" $null
     $updatedOffset = @($effectiveOffsets | Where-Object {
