@@ -7,8 +7,8 @@ param(
 $ErrorActionPreference = "Stop"
 $composeFile = Join-Path $PSScriptRoot "docker-compose.yml"
 $composePrefix = @("compose", "-p", $ProjectName, "-f", $composeFile)
-$topic = "eft-admin-test-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-$group = "eft-admin-test-group-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$topic = "ev3-admin-test-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$group = "ev3-admin-test-group-" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $base = $BaseUrl.TrimEnd("/")
 $consumerProcess = $null
 $topicCreated = $false
@@ -88,14 +88,20 @@ function Wait-ConsumerGroupMembers([bool]$ExpectedActive, [int]$TimeoutSeconds =
 
 function Wait-TopicListed([int]$TimeoutSeconds = 15) {
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $lastState = "not listed"
     while ([DateTime]::UtcNow -lt $deadline) {
-        $topics = Invoke-Json "GET" "$base/admin/topics" $null
-        if (@($topics | Where-Object { $_.name -eq $topic }).Count -eq 1) {
-            return
+        try {
+            $topics = Invoke-Json "GET" "$base/admin/topics" $null
+            if (@($topics | Where-Object { $_.name -eq $topic }).Count -eq 1) {
+                return
+            }
+            $lastState = "topic not yet listed"
+        } catch {
+            $lastState = $_.Exception.Message
         }
         Start-Sleep -Milliseconds 250
     }
-    throw "Temporary topic '$topic' did not appear in GET /admin/topics."
+    throw "Temporary topic '$topic' did not appear in GET /admin/topics; last state: $lastState"
 }
 
 try {
