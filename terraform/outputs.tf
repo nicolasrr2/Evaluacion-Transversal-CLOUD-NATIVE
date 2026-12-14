@@ -78,6 +78,46 @@ output "ecr_rabbit_admin_repository_name" {
   value       = aws_ecr_repository.rabbit_admin.name
 }
 
+output "ecr_auditoria_repository_url" {
+  description = "URL del repositorio ECR del microservicio de auditoria"
+  value       = aws_ecr_repository.auditoria.repository_url
+}
+
+output "ecr_auditoria_repository_name" {
+  description = "Nombre del repositorio ECR del microservicio de auditoria"
+  value       = aws_ecr_repository.auditoria.name
+}
+
+output "ecr_analytics_repository_url" {
+  description = "URL del repositorio ECR del microservicio analytics"
+  value       = aws_ecr_repository.analytics.repository_url
+}
+
+output "ecr_analytics_repository_name" {
+  description = "Nombre del repositorio ECR del microservicio analytics"
+  value       = aws_ecr_repository.analytics.name
+}
+
+output "ecr_metrics_repository_url" {
+  description = "URL del repositorio ECR del microservicio metrics"
+  value       = aws_ecr_repository.metrics.repository_url
+}
+
+output "ecr_metrics_repository_name" {
+  description = "Nombre del repositorio ECR del microservicio metrics"
+  value       = aws_ecr_repository.metrics.name
+}
+
+output "ecr_kafka_admin_repository_url" {
+  description = "URL del repositorio ECR del microservicio kafka-admin"
+  value       = aws_ecr_repository.kafka_admin.repository_url
+}
+
+output "ecr_kafka_admin_repository_name" {
+  description = "Nombre del repositorio ECR del microservicio kafka-admin"
+  value       = aws_ecr_repository.kafka_admin.name
+}
+
 output "rds_endpoint" {
   value = aws_db_instance.postgres.address
 }
@@ -122,6 +162,22 @@ output "ecs_rabbit_admin_service_name" {
   value = aws_ecs_service.rabbit_admin.name
 }
 
+output "ecs_auditoria_service_name" {
+  value = aws_ecs_service.auditoria.name
+}
+
+output "ecs_analytics_service_name" {
+  value = aws_ecs_service.analytics.name
+}
+
+output "ecs_metrics_service_name" {
+  value = aws_ecs_service.metrics.name
+}
+
+output "ecs_kafka_admin_service_name" {
+  value = aws_ecs_service.kafka_admin.name
+}
+
 output "ecs_task_definition_arn" {
   value = aws_ecs_task_definition.backend.arn
 }
@@ -139,6 +195,21 @@ output "rabbitmq_private_ip" {
 output "rabbitmq_security_group_id" {
   description = "Security Group de la instancia RabbitMQ"
   value       = aws_security_group.rabbitmq.id
+}
+
+output "kafka_instance_id" {
+  description = "ID de la instancia EC2 que aloja ZooKeeper, Kafka y Kafka UI"
+  value       = aws_instance.kafka.id
+}
+
+output "kafka_private_ip" {
+  description = "Dirección privada de la instancia EC2 Kafka"
+  value       = aws_instance.kafka.private_ip
+}
+
+output "kafka_security_group_id" {
+  description = "Security Group de la instancia Kafka"
+  value       = aws_security_group.kafka.id
 }
 
 output "alb_internal_dns" {

@@ -19,5 +19,6 @@ terraform {
 
 # Configuracion del proveedor para la region del laboratorio.
 provider "aws" {
-  region = "us-east-1"
+  region              = "us-east-1"
+  allowed_account_ids = ["370935937254"]
 }

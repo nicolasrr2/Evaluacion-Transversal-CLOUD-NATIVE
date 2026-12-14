@@ -8,6 +8,11 @@ data "aws_subnets" "default" {
     name   = "vpc-id"
     values = [data.aws_vpc.default.id]
   }
+
+  filter {
+    name   = "availability-zone-id"
+    values = ["use1-az2", "use1-az4"]
+  }
 }
 
 # Security Group reservado para las tareas ECS del backend.
@@ -89,13 +94,14 @@ resource "aws_db_instance" "postgres" {
   db_subnet_group_name   = aws_db_subnet_group.postgres.name
   vpc_security_group_ids = [aws_security_group.database.id]
 
-  publicly_accessible     = false
-  multi_az                = false
-  storage_encrypted       = true
-  skip_final_snapshot     = true
-  deletion_protection     = false
-  backup_retention_period = 0
-  apply_immediately       = true
+  publicly_accessible       = false
+  multi_az                  = false
+  storage_encrypted         = true
+  skip_final_snapshot       = false
+  final_snapshot_identifier = "dsy1107-romo3219801-final-182541"
+  deletion_protection       = true
+  backup_retention_period   = 1
+  apply_immediately         = false
 
   tags = {
     Project = "Pedidos360"

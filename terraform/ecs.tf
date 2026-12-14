@@ -20,7 +20,7 @@ resource "aws_secretsmanager_secret_version" "rds_password" {
   secret_string = random_password.rds_master.result
 }
 
-# Security Group reservado para el futuro VPC Link de API Gateway.
+# Security Group reservado para el VPC Link de API Gateway.
 resource "aws_security_group" "apigw_vpc_link" {
   name        = "dsy1107-romo3219801-apigw-vpc-link-sg"
   description = "Salida del VPC Link hacia el ALB interno"
@@ -158,6 +158,14 @@ resource "aws_ecs_task_definition" "backend" {
 
       environment = [
         {
+          name  = "KAFKA_ENABLED"
+          value = var.enable_kafka_cloud ? "true" : "false"
+        },
+        {
+          name  = "KAFKA_BOOTSTRAP_SERVERS"
+          value = "${aws_instance.kafka.private_ip}:19092,${aws_instance.kafka.private_ip}:19093,${aws_instance.kafka.private_ip}:19094"
+        },
+        {
           name  = "DB_URL"
           value = "jdbc:postgresql://${aws_db_instance.postgres.address}:5432/${aws_db_instance.postgres.db_name}"
         },
@@ -271,6 +279,16 @@ resource "aws_cloudwatch_log_group" "rabbit_admin" {
   }
 }
 
+resource "aws_cloudwatch_log_group" "auditoria" {
+  name              = "/ecs/dsy1107-romo3219801-auditoria"
+  retention_in_days = 1
+
+  tags = {
+    Project = "Pedidos360"
+    Course  = "DSY1107"
+  }
+}
+
 resource "random_password" "rabbitmq_app_password" {
   length           = 24
   special          = true
@@ -326,7 +344,7 @@ resource "aws_security_group" "rabbitmq" {
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
-    description     = "AMQP desde backend ECS"
+    description     = "AMQP nodo 1 desde ECS"
     from_port       = 5672
     to_port         = 5672
     protocol        = "tcp"
@@ -334,7 +352,7 @@ resource "aws_security_group" "rabbitmq" {
   }
 
   ingress {
-    description     = "AMQP desde backend ECS"
+    description     = "AMQP nodo 2 desde ECS"
     from_port       = 5673
     to_port         = 5673
     protocol        = "tcp"
@@ -342,7 +360,7 @@ resource "aws_security_group" "rabbitmq" {
   }
 
   ingress {
-    description     = "AMQP desde backend ECS"
+    description     = "AMQP nodo 3 desde ECS"
     from_port       = 5674
     to_port         = 5674
     protocol        = "tcp"
@@ -396,14 +414,14 @@ data "aws_subnets" "rabbitmq_us_east_1a" {
 }
 
 resource "aws_instance" "rabbitmq" {
-  ami                         = data.aws_ami.amazon_linux_2023.id
-  instance_type               = "t3.medium"
+  ami                         = "ami-000d209a4fc9822c4"
+  instance_type               = var.rabbitmq_instance_type
   subnet_id                   = data.aws_subnets.rabbitmq_us_east_1a.ids[0]
   associate_public_ip_address = true
   vpc_security_group_ids      = [aws_security_group.rabbitmq.id]
   iam_instance_profile        = "LabInstanceProfile"
 
-  user_data = <<-EOT
+  user_data = trimspace(<<-EOT
     #!/bin/bash
     set -euo pipefail
 
@@ -425,83 +443,131 @@ resource "aws_instance" "rabbitmq" {
       fi
     fi
 
-    aws --version
     systemctl enable docker
     systemctl start docker
-    docker --version
-    systemctl is-active docker
     usermod -a -G docker ec2-user
 
-    mkdir -p /tmp/rabbitmq
+    if ! docker compose version >/dev/null 2>&1; then
+      if ! dnf install -y docker-compose-plugin; then
+        mkdir -p /usr/local/lib/docker/cli-plugins
+        curl -fsSL "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-x86_64" \
+          -o /usr/local/lib/docker/cli-plugins/docker-compose
+        chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+      fi
+    fi
+    docker compose version
+
+    mkdir -p /etc/pedidos360/rabbitmq
     SECRET_JSON=$(aws secretsmanager get-secret-value --secret-id ${aws_secretsmanager_secret.rabbitmq_credentials.name} --query SecretString --output text)
-    export RABBITMQ_USERNAME=$(printf '%s' "$SECRET_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["username"])')
-    export RABBITMQ_PASSWORD=$(printf '%s' "$SECRET_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["password"])')
-    export RABBITMQ_ERLANG_COOKIE=$(printf '%s' "$SECRET_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["erlang_cookie"])')
-    if [ -z "$RABBITMQ_USERNAME" ] || [ -z "$RABBITMQ_PASSWORD" ] || [ -z "$RABBITMQ_ERLANG_COOKIE" ]; then
+    RABBITMQ_USER=$(printf '%s' "$SECRET_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["username"])')
+    RABBITMQ_PASSWORD=$(printf '%s' "$SECRET_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["password"])')
+    RABBITMQ_ERLANG_COOKIE=$(printf '%s' "$SECRET_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["erlang_cookie"])')
+    if [ -z "$RABBITMQ_USER" ] || [ -z "$RABBITMQ_PASSWORD" ] || [ -z "$RABBITMQ_ERLANG_COOKIE" ]; then
       echo "RabbitMQ credentials secret is missing a required field" >&2
       exit 1
     fi
     unset SECRET_JSON
 
-    cat > /tmp/rabbitmq/rabbitmq.conf <<EOF
+    umask 077
+    cat > /etc/pedidos360/rabbitmq/.env <<EOF
+RABBITMQ_USER=$RABBITMQ_USER
+RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD
+RABBITMQ_ERLANG_COOKIE=$RABBITMQ_ERLANG_COOKIE
+EOF
+    chmod 600 /etc/pedidos360/rabbitmq/.env
+    unset RABBITMQ_USER RABBITMQ_PASSWORD RABBITMQ_ERLANG_COOKIE
+
+    cat > /etc/pedidos360/rabbitmq/rabbitmq.conf <<'EOF'
+cluster_formation.peer_discovery_backend = classic_config
+cluster_formation.classic_config.nodes.1 = rabbit@rabbitmq-1
+cluster_formation.classic_config.nodes.2 = rabbit@rabbitmq-2
+cluster_formation.classic_config.nodes.3 = rabbit@rabbitmq-3
+cluster_formation.discovery_retry_limit = 10
+cluster_formation.discovery_retry_interval = 5000
 listeners.tcp.default = 5672
 management.tcp.port = 15672
 loopback_users.guest = false
+queue_leader_locator = balanced
 EOF
 
-    docker network inspect pedidos360-rabbitmq >/dev/null 2>&1 || docker network create --driver bridge pedidos360-rabbitmq
+    cat > /etc/pedidos360/rabbitmq/docker-compose.yml <<'EOF'
+name: pedidos360-cloud-rabbitmq
 
-    docker volume inspect rabbitmq_data_1 >/dev/null 2>&1 || docker volume create rabbitmq_data_1
-    docker volume inspect rabbitmq_data_2 >/dev/null 2>&1 || docker volume create rabbitmq_data_2
-    docker volume inspect rabbitmq_data_3 >/dev/null 2>&1 || docker volume create rabbitmq_data_3
+x-rabbitmq-environment: &rabbitmq-environment
+  RABBITMQ_DEFAULT_USER: $${RABBITMQ_USER}
+  RABBITMQ_DEFAULT_PASS: $${RABBITMQ_PASSWORD}
+  RABBITMQ_ERLANG_COOKIE: $${RABBITMQ_ERLANG_COOKIE}
 
-    rabbitmq_image="rabbitmq:4-management"
-    image_pulled=false
-    for attempt in 1 2 3; do
-      if docker pull "$rabbitmq_image"; then
-        image_pulled=true
-        break
-      fi
-      if [ "$attempt" -lt 3 ]; then
-        sleep $((attempt * 10))
-      fi
-    done
-    if [ "$image_pulled" != true ]; then
-      echo "Failed to pull $rabbitmq_image after 3 attempts" >&2
-      exit 1
-    fi
+x-rabbitmq-common: &rabbitmq-common
+  image: rabbitmq:4-management
+  restart: unless-stopped
+  networks:
+    - rabbitmq_cluster
+  healthcheck:
+    test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 30s
 
-    docker rm -f pedidos360-rabbitmq-1 pedidos360-rabbitmq-2 pedidos360-rabbitmq-3 >/dev/null 2>&1 || true
+services:
+  rabbitmq-1:
+    <<: *rabbitmq-common
+    container_name: pedidos360-rabbitmq-1
+    hostname: rabbitmq-1
+    environment:
+      <<: *rabbitmq-environment
+      RABBITMQ_NODENAME: rabbit@rabbitmq-1
+    ports:
+      - "5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data_1:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
 
-    docker run -d --name pedidos360-rabbitmq-1 --hostname rabbitmq-1 --restart unless-stopped \
-      --network pedidos360-rabbitmq --network-alias rabbitmq-1 \
-      -p 5672:5672 -p 15672:15672 \
-      -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USERNAME" \
-      -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
-      -e RABBITMQ_ERLANG_COOKIE="$RABBITMQ_ERLANG_COOKIE" \
-      -v rabbitmq_data_1:/var/lib/rabbitmq \
-      -v /tmp/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro \
-      "$rabbitmq_image"
+  rabbitmq-2:
+    <<: *rabbitmq-common
+    container_name: pedidos360-rabbitmq-2
+    hostname: rabbitmq-2
+    environment:
+      <<: *rabbitmq-environment
+      RABBITMQ_NODENAME: rabbit@rabbitmq-2
+    ports:
+      - "5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - rabbitmq_data_2:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
 
-    docker run -d --name pedidos360-rabbitmq-2 --hostname rabbitmq-2 --restart unless-stopped \
-      --network pedidos360-rabbitmq --network-alias rabbitmq-2 \
-      -p 5673:5672 -p 15673:15672 \
-      -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USERNAME" \
-      -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
-      -e RABBITMQ_ERLANG_COOKIE="$RABBITMQ_ERLANG_COOKIE" \
-      -v rabbitmq_data_2:/var/lib/rabbitmq \
-      -v /tmp/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro \
-      "$rabbitmq_image"
+  rabbitmq-3:
+    <<: *rabbitmq-common
+    container_name: pedidos360-rabbitmq-3
+    hostname: rabbitmq-3
+    environment:
+      <<: *rabbitmq-environment
+      RABBITMQ_NODENAME: rabbit@rabbitmq-3
+    ports:
+      - "5674:5672"
+      - "127.0.0.1:15674:15672"
+    volumes:
+      - rabbitmq_data_3:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
 
-    docker run -d --name pedidos360-rabbitmq-3 --hostname rabbitmq-3 --restart unless-stopped \
-      --network pedidos360-rabbitmq --network-alias rabbitmq-3 \
-      -p 5674:5672 -p 15674:15672 \
-      -e RABBITMQ_DEFAULT_USER="$RABBITMQ_USERNAME" \
-      -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_PASSWORD" \
-      -e RABBITMQ_ERLANG_COOKIE="$RABBITMQ_ERLANG_COOKIE" \
-      -v rabbitmq_data_3:/var/lib/rabbitmq \
-      -v /tmp/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro \
-      "$rabbitmq_image"
+volumes:
+  rabbitmq_data_1:
+    name: rabbitmq_data_1
+  rabbitmq_data_2:
+    name: rabbitmq_data_2
+  rabbitmq_data_3:
+    name: rabbitmq_data_3
+
+networks:
+  rabbitmq_cluster:
+    name: pedidos360-rabbitmq
+    driver: bridge
+EOF
+
+    docker compose --env-file /etc/pedidos360/rabbitmq/.env -p pedidos360-rabbitmq -f /etc/pedidos360/rabbitmq/docker-compose.yml up -d
 
     for container in pedidos360-rabbitmq-1 pedidos360-rabbitmq-2 pedidos360-rabbitmq-3; do
       ready=false
@@ -518,16 +584,6 @@ EOF
       fi
     done
 
-    for container in pedidos360-rabbitmq-2 pedidos360-rabbitmq-3; do
-      current_cluster=$(docker exec "$container" rabbitmqctl cluster_status)
-      if ! printf '%s' "$current_cluster" | grep -Fq 'rabbit@rabbitmq-1'; then
-        docker exec "$container" rabbitmqctl stop_app
-        docker exec "$container" rabbitmqctl reset
-        docker exec "$container" rabbitmqctl join_cluster rabbit@rabbitmq-1
-        docker exec "$container" rabbitmqctl start_app
-      fi
-    done
-
     cluster_status=$(docker exec pedidos360-rabbitmq-1 rabbitmqctl cluster_status)
     for node in rabbit@rabbitmq-1 rabbit@rabbitmq-2 rabbit@rabbitmq-3; do
       if ! printf '%s' "$cluster_status" | grep -Fq "$node"; then
@@ -537,8 +593,9 @@ EOF
     done
     printf '%s\n' "$cluster_status"
   EOT
+  )
 
-  user_data_replace_on_change = true
+  user_data_replace_on_change = false
   depends_on                  = [aws_secretsmanager_secret_version.rabbitmq_credentials]
 
   tags = {
@@ -713,6 +770,61 @@ resource "aws_ecs_task_definition" "rabbit_admin" {
   depends_on = [aws_secretsmanager_secret_version.rabbitmq_credentials]
 }
 
+resource "aws_ecs_task_definition" "auditoria" {
+  family                   = "dsy1107-romo3219801-auditoria"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = data.aws_iam_role.lab_role.arn
+  task_role_arn            = data.aws_iam_role.lab_role.arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "pedidos360-auditoria"
+      image     = "${aws_ecr_repository.auditoria.repository_url}:latest"
+      essential = true
+
+      portMappings = [
+        {
+          containerPort = 8085
+          hostPort      = 8085
+          protocol      = "tcp"
+        }
+      ]
+
+      environment = [
+        {
+          name  = "RABBITMQ_ADDRESSES"
+          value = "${aws_instance.rabbitmq.private_ip}:5672,${aws_instance.rabbitmq.private_ip}:5673,${aws_instance.rabbitmq.private_ip}:5674"
+        }
+      ]
+
+      secrets = [
+        {
+          name      = "RABBITMQ_USERNAME"
+          valueFrom = "${aws_secretsmanager_secret.rabbitmq_credentials.arn}:username::"
+        },
+        {
+          name      = "RABBITMQ_PASSWORD"
+          valueFrom = "${aws_secretsmanager_secret.rabbitmq_credentials.arn}:password::"
+        }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.auditoria.name
+          "awslogs-region"        = "us-east-1"
+          "awslogs-stream-prefix" = "ecs"
+        }
+      }
+    }
+  ])
+
+  depends_on = [aws_secretsmanager_secret_version.rabbitmq_credentials]
+}
+
 resource "aws_ecs_service" "notificaciones" {
   name             = "dsy1107-romo3219801-notificaciones-service"
   cluster          = aws_ecs_cluster.backend.id
@@ -763,6 +875,29 @@ resource "aws_ecs_service" "rabbit_admin" {
   name             = "dsy1107-romo3219801-rabbit-admin-service"
   cluster          = aws_ecs_cluster.backend.id
   task_definition  = aws_ecs_task_definition.rabbit_admin.arn
+  desired_count    = 1
+  launch_type      = "FARGATE"
+  platform_version = "LATEST"
+
+  network_configuration {
+    subnets          = data.aws_subnets.default.ids
+    security_groups  = [aws_security_group.microservices.id]
+    assign_public_ip = true
+  }
+
+  deployment_minimum_healthy_percent = 50
+  deployment_maximum_percent         = 200
+
+  tags = {
+    Project = "Pedidos360"
+    Course  = "DSY1107"
+  }
+}
+
+resource "aws_ecs_service" "auditoria" {
+  name             = "dsy1107-romo3219801-auditoria-service"
+  cluster          = aws_ecs_cluster.backend.id
+  task_definition  = aws_ecs_task_definition.auditoria.arn
   desired_count    = 1
   launch_type      = "FARGATE"
   platform_version = "LATEST"

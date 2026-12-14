@@ -2,11 +2,11 @@ name: Frontend - Compilación
 
 on:
   push:
-    branches: [main]
+    branches: [main, eft-final]
     paths:
       - "frontend/**"
   pull_request:
-    branches: [main]
+    branches: [main, eft-final]
     paths:
       - "frontend/**"
   workflow_dispatch:

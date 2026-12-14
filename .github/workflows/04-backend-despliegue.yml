@@ -33,7 +33,14 @@ jobs:
       - name: Compilar, probar y empaquetar microservicios
         run: |
           set -euo pipefail
-          for svc in microservices/notificaciones-service microservices/documentos-service microservices/rabbit-admin-service; do
+          for svc in \
+            microservices/notificaciones-service \
+            microservices/documentos-service \
+            microservices/rabbit-admin-service \
+            microservices/auditoria-service \
+            microservices/analytics-service \
+            microservices/metrics-service \
+            microservices/kafka-admin-service; do
             echo "==> Compilando $svc"
             (cd "$svc" && mvn -B clean verify)
           done
@@ -58,28 +65,37 @@ jobs:
           ECR_NOTIFICACIONES: ${{ vars.ECR_REPOSITORY_NOTIFICACIONES }}
           ECR_DOCUMENTOS: ${{ vars.ECR_REPOSITORY_DOCUMENTOS }}
           ECR_RABBIT_ADMIN: ${{ vars.ECR_REPOSITORY_RABBIT_ADMIN }}
+          ECR_AUDITORIA: ${{ vars.ECR_REPOSITORY_AUDITORIA }}
+          ECR_ANALYTICS: ${{ vars.ECR_REPOSITORY_ANALYTICS }}
+          ECR_METRICS: ${{ vars.ECR_REPOSITORY_METRICS }}
+          ECR_KAFKA_ADMIN: ${{ vars.ECR_REPOSITORY_KAFKA_ADMIN }}
         run: |
           set -euo pipefail
           ECR_BACKEND="${ECR_BACKEND:-dsy1107-romo3219801-backend}"
           ECR_NOTIFICACIONES="${ECR_NOTIFICACIONES:-dsy1107-romo3219801-notificaciones}"
           ECR_DOCUMENTOS="${ECR_DOCUMENTOS:-dsy1107-romo3219801-documentos}"
           ECR_RABBIT_ADMIN="${ECR_RABBIT_ADMIN:-dsy1107-romo3219801-rabbit-admin}"
+          ECR_AUDITORIA="${ECR_AUDITORIA:-dsy1107-romo3219801-auditoria}"
+          ECR_ANALYTICS="${ECR_ANALYTICS:-dsy1107-romo3219801-analytics}"
+          ECR_METRICS="${ECR_METRICS:-dsy1107-romo3219801-metrics}"
+          ECR_KAFKA_ADMIN="${ECR_KAFKA_ADMIN:-dsy1107-romo3219801-kafka-admin}"
 
-          docker build --tag "$REGISTRY/$ECR_BACKEND:latest" --tag "$REGISTRY/$ECR_BACKEND:$IMAGE_SHA" --file backend/Dockerfile backend
-          docker push "$REGISTRY/$ECR_BACKEND:latest"
-          docker push "$REGISTRY/$ECR_BACKEND:$IMAGE_SHA"
+          build_and_push() {
+            local repo="$1"
+            local dir="$2"
+            docker build --tag "$REGISTRY/$repo:latest" --tag "$REGISTRY/$repo:$IMAGE_SHA" --file "$dir/Dockerfile" "$dir"
+            docker push "$REGISTRY/$repo:latest"
+            docker push "$REGISTRY/$repo:$IMAGE_SHA"
+          }
 
-          docker build --tag "$REGISTRY/$ECR_NOTIFICACIONES:latest" --tag "$REGISTRY/$ECR_NOTIFICACIONES:$IMAGE_SHA" --file microservices/notificaciones-service/Dockerfile microservices/notificaciones-service
-          docker push "$REGISTRY/$ECR_NOTIFICACIONES:latest"
-          docker push "$REGISTRY/$ECR_NOTIFICACIONES:$IMAGE_SHA"
-
-          docker build --tag "$REGISTRY/$ECR_DOCUMENTOS:latest" --tag "$REGISTRY/$ECR_DOCUMENTOS:$IMAGE_SHA" --file microservices/documentos-service/Dockerfile microservices/documentos-service
-          docker push "$REGISTRY/$ECR_DOCUMENTOS:latest"
-          docker push "$REGISTRY/$ECR_DOCUMENTOS:$IMAGE_SHA"
-
-          docker build --tag "$REGISTRY/$ECR_RABBIT_ADMIN:latest" --tag "$REGISTRY/$ECR_RABBIT_ADMIN:$IMAGE_SHA" --file microservices/rabbit-admin-service/Dockerfile microservices/rabbit-admin-service
-          docker push "$REGISTRY/$ECR_RABBIT_ADMIN:latest"
-          docker push "$REGISTRY/$ECR_RABBIT_ADMIN:$IMAGE_SHA"
+          build_and_push "$ECR_BACKEND" backend
+          build_and_push "$ECR_NOTIFICACIONES" microservices/notificaciones-service
+          build_and_push "$ECR_DOCUMENTOS" microservices/documentos-service
+          build_and_push "$ECR_RABBIT_ADMIN" microservices/rabbit-admin-service
+          build_and_push "$ECR_AUDITORIA" microservices/auditoria-service
+          build_and_push "$ECR_ANALYTICS" microservices/analytics-service
+          build_and_push "$ECR_METRICS" microservices/metrics-service
+          build_and_push "$ECR_KAFKA_ADMIN" microservices/kafka-admin-service
 
       - name: Forzar nuevo deployment ECS
         env:
@@ -88,6 +104,10 @@ jobs:
           ECS_SERVICE_NOTIFICACIONES: ${{ vars.ECS_SERVICE_NOTIFICACIONES }}
           ECS_SERVICE_DOCUMENTOS: ${{ vars.ECS_SERVICE_DOCUMENTOS }}
           ECS_SERVICE_RABBIT_ADMIN: ${{ vars.ECS_SERVICE_RABBIT_ADMIN }}
+          ECS_SERVICE_AUDITORIA: ${{ vars.ECS_SERVICE_AUDITORIA }}
+          ECS_SERVICE_ANALYTICS: ${{ vars.ECS_SERVICE_ANALYTICS }}
+          ECS_SERVICE_METRICS: ${{ vars.ECS_SERVICE_METRICS }}
+          ECS_SERVICE_KAFKA_ADMIN: ${{ vars.ECS_SERVICE_KAFKA_ADMIN }}
         run: |
           set -euo pipefail
           ECS_CLUSTER="${ECS_CLUSTER:-dsy1107-romo3219801-cluster}"
@@ -95,8 +115,20 @@ jobs:
           ECS_SERVICE_NOTIFICACIONES="${ECS_SERVICE_NOTIFICACIONES:-dsy1107-romo3219801-notificaciones-service}"
           ECS_SERVICE_DOCUMENTOS="${ECS_SERVICE_DOCUMENTOS:-dsy1107-romo3219801-documentos-service}"
           ECS_SERVICE_RABBIT_ADMIN="${ECS_SERVICE_RABBIT_ADMIN:-dsy1107-romo3219801-rabbit-admin-service}"
+          ECS_SERVICE_AUDITORIA="${ECS_SERVICE_AUDITORIA:-dsy1107-romo3219801-auditoria-service}"
+          ECS_SERVICE_ANALYTICS="${ECS_SERVICE_ANALYTICS:-dsy1107-romo3219801-analytics-service}"
+          ECS_SERVICE_METRICS="${ECS_SERVICE_METRICS:-dsy1107-romo3219801-metrics-service}"
+          ECS_SERVICE_KAFKA_ADMIN="${ECS_SERVICE_KAFKA_ADMIN:-dsy1107-romo3219801-kafka-admin-service}"
 
-          for SERVICE in "$ECS_SERVICE_BACKEND" "$ECS_SERVICE_NOTIFICACIONES" "$ECS_SERVICE_DOCUMENTOS" "$ECS_SERVICE_RABBIT_ADMIN"; do
+          for SERVICE in \
+            "$ECS_SERVICE_BACKEND" \
+            "$ECS_SERVICE_NOTIFICACIONES" \
+            "$ECS_SERVICE_DOCUMENTOS" \
+            "$ECS_SERVICE_RABBIT_ADMIN" \
+            "$ECS_SERVICE_AUDITORIA" \
+            "$ECS_SERVICE_ANALYTICS" \
+            "$ECS_SERVICE_METRICS" \
+            "$ECS_SERVICE_KAFKA_ADMIN"; do
             echo "==> Actualizando servicio ECS: $SERVICE"
             RESPONSE=$(aws ecs update-service \
               --cluster "$ECS_CLUSTER" \
@@ -140,17 +172,9 @@ jobs:
         env:
           IMAGE_SHA: ${{ github.sha }}
           ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-          ECS_SERVICE_BACKEND: ${{ vars.ECS_SERVICE_BACKEND }}
-          ECS_SERVICE_NOTIFICACIONES: ${{ vars.ECS_SERVICE_NOTIFICACIONES }}
-          ECS_SERVICE_DOCUMENTOS: ${{ vars.ECS_SERVICE_DOCUMENTOS }}
-          ECS_SERVICE_RABBIT_ADMIN: ${{ vars.ECS_SERVICE_RABBIT_ADMIN }}
         run: |
-          echo "Imagen publicada en ECR correctamente: $IMAGE_SHA"
-          echo "Deployment solicitado y aceptado por ECS."
+          echo "Imágenes publicadas en ECR correctamente: $IMAGE_SHA"
+          echo "Deployment solicitado y aceptado por ECS para los 8 servicios Java."
           echo "SHA: $GITHUB_SHA"
           echo "Cluster: ${ECS_CLUSTER:-dsy1107-romo3219801-cluster}"
-          echo "Backend service: ${ECS_SERVICE_BACKEND:-dsy1107-romo3219801-backend-service}"
-          echo "Notificaciones service: ${ECS_SERVICE_NOTIFICACIONES:-dsy1107-romo3219801-notificaciones-service}"
-          echo "Documentos service: ${ECS_SERVICE_DOCUMENTOS:-dsy1107-romo3219801-documentos-service}"
-          echo "Rabbit Admin service: ${ECS_SERVICE_RABBIT_ADMIN:-dsy1107-romo3219801-rabbit-admin-service}"
           echo "La verificación posterior de estabilidad mediante DescribeServices se omite porque AWS Academy aplica un explicit deny a ecs:DescribeServices."

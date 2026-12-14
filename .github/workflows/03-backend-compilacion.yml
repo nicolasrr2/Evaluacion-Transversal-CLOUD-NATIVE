@@ -2,21 +2,27 @@ name: Backend - Compilación
 
 on:
   push:
-    branches: [main]
+    branches: [main, eft-final]
     paths:
       - "backend/**"
       - "microservices/notificaciones-service/**"
       - "microservices/documentos-service/**"
       - "microservices/rabbit-admin-service/**"
       - "microservices/auditoria-service/**"
+      - "microservices/analytics-service/**"
+      - "microservices/metrics-service/**"
+      - "microservices/kafka-admin-service/**"
   pull_request:
-    branches: [main]
+    branches: [main, eft-final]
     paths:
       - "backend/**"
       - "microservices/notificaciones-service/**"
       - "microservices/documentos-service/**"
       - "microservices/rabbit-admin-service/**"
       - "microservices/auditoria-service/**"
+      - "microservices/analytics-service/**"
+      - "microservices/metrics-service/**"
+      - "microservices/kafka-admin-service/**"
   workflow_dispatch:
 
 permissions:
@@ -26,7 +32,7 @@ jobs:
   build-backend:
     name: Verificar aplicaciones Java
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
@@ -54,8 +60,20 @@ jobs:
         working-directory: microservices/rabbit-admin-service
         run: mvn -B clean verify
 
-      - name: Verificar servicio de auditoria
+      - name: Verificar servicio de auditoría
         working-directory: microservices/auditoria-service
+        run: mvn -B clean verify
+
+      - name: Verificar servicio analytics
+        working-directory: microservices/analytics-service
+        run: mvn -B clean verify
+
+      - name: Verificar servicio metrics
+        working-directory: microservices/metrics-service
+        run: mvn -B clean verify
+
+      - name: Verificar servicio Kafka Admin
+        working-directory: microservices/kafka-admin-service
         run: mvn -B clean verify
 
       - name: Verificar JAR generado

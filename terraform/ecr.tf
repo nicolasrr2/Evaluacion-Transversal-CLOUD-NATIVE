@@ -54,3 +54,59 @@ resource "aws_ecr_repository" "rabbit_admin" {
     Course  = "DSY1107"
   }
 }
+
+resource "aws_ecr_repository" "auditoria" {
+  name                 = "dsy1107-romo3219801-auditoria"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Project = "Pedidos360"
+    Course  = "DSY1107"
+  }
+}
+
+resource "aws_ecr_repository" "analytics" {
+  name                 = "dsy1107-romo3219801-analytics"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Project = "Pedidos360"
+    Course  = "DSY1107"
+  }
+}
+
+resource "aws_ecr_repository" "metrics" {
+  name                 = "dsy1107-romo3219801-metrics"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Project = "Pedidos360"
+    Course  = "DSY1107"
+  }
+}
+
+resource "aws_ecr_repository" "kafka_admin" {
+  name                 = "dsy1107-romo3219801-kafka-admin"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Project = "Pedidos360"
+    Course  = "DSY1107"
+  }
+}

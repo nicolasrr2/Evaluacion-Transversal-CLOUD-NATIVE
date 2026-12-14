@@ -3,6 +3,13 @@ resource "aws_amplify_app" "frontend" {
   name     = "dsy1107-romo3219801-frontend"
   platform = "WEB"
 
+  # Fallback SPA para rutas Angular Router (/dashboard, /solicitante, /aprobador, /solicitudes/:id).
+  custom_rule {
+    source = "</^[^.]+$|\\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json)$)([^.]+$)/>"
+    status = "200"
+    target = "/index.html"
+  }
+
   tags = {
     Project = "Pedidos360"
     Course  = "DSY1107"
