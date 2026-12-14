@@ -65,6 +65,30 @@ class KafkaSolicitudEventAfterCommitTest {
         verify(kafkaTemplate).send("pedidos360.solicitudes.events", "101", event);
     }
 
+    @Test
+    void doesNotPublishWhenTheBusinessTransactionRollsBack() {
+        clearInvocations(kafkaTemplate);
+        SolicitudKafkaEvent event = new SolicitudKafkaEvent(
+                "event-102",
+                102L,
+                SolicitudKafkaEvent.SOLICITUD_CREATED,
+                Instant.parse("2026-11-29T12:00:00Z"),
+                1,
+                "PENDIENTE",
+                "Vacaciones",
+                LocalDate.parse("2026-12-01"),
+                LocalDate.parse("2026-12-05")
+        );
+
+        new TransactionTemplate(transactionManager).execute(status -> {
+            applicationEventPublisher.publishEvent(event);
+            status.setRollbackOnly();
+            return null;
+        });
+
+        verifyNoInteractions(kafkaTemplate);
+    }
+
     @TestConfiguration
     @EnableTransactionManagement
     static class Config {

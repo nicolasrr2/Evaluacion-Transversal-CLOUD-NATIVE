@@ -8,6 +8,7 @@ import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -66,6 +67,22 @@ public class RabbitNotificationConfig {
     }
 
     @Bean
+    public Queue documentosDlq() {
+        return QueueBuilder
+                .durable(properties.queues().documentosDlq())
+                .quorum()
+                .build();
+    }
+
+    @Bean
+    public Queue auditoriaDlq() {
+        return QueueBuilder
+                .durable(properties.queues().auditoriaDlq())
+                .quorum()
+                .build();
+    }
+
+    @Bean
     public Binding creadaBinding(
             Queue notificacionesQueue,
             TopicExchange solicitudesExchange) {
@@ -100,13 +117,33 @@ public class RabbitNotificationConfig {
 
     @Bean
     public Binding dlqBinding(
-            Queue notificacionesDlq,
+            @Qualifier("notificacionesDlq") Queue notificacionesDlq,
             TopicExchange deadLetterExchange) {
 
         return BindingBuilder
                 .bind(notificacionesDlq)
                 .to(deadLetterExchange)
                 .with(properties.routingKeys().notificacionesDead());
+    }
+
+    @Bean
+    public Binding documentosDlqBinding(
+            @Qualifier("documentosDlq") Queue queue,
+            TopicExchange deadLetterExchange) {
+        return BindingBuilder
+                .bind(queue)
+                .to(deadLetterExchange)
+                .with(properties.routingKeys().documentosDead());
+    }
+
+    @Bean
+    public Binding auditoriaDlqBinding(
+            @Qualifier("auditoriaDlq") Queue queue,
+            TopicExchange deadLetterExchange) {
+        return BindingBuilder
+                .bind(queue)
+                .to(deadLetterExchange)
+                .with(properties.routingKeys().auditoriaDead());
     }
 
     @Bean

@@ -18,9 +18,38 @@ import org.springframework.stereotype.Service;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class RabbitAdminService {
+
+    private static final Set<String> ESSENTIAL_QUEUES = Set.of(
+            "pedidos360.notificaciones.queue",
+            "pedidos360.documentos.queue",
+            "pedidos360.auditoria.queue",
+            "pedidos360.notificaciones.dlq",
+            "pedidos360.documentos.dlq",
+            "pedidos360.auditoria.dlq"
+    );
+
+    private static final Set<String> ESSENTIAL_EXCHANGES = Set.of(
+            "pedidos360.solicitudes.events",
+            "pedidos360.dlx",
+            "pedidos360.solicitudes.audit"
+    );
+
+    private static final Set<BindingKey> ESSENTIAL_BINDINGS = Set.of(
+            new BindingKey("pedidos360.solicitudes.events", "pedidos360.notificaciones.queue", "solicitud.creada"),
+            new BindingKey("pedidos360.solicitudes.events", "pedidos360.notificaciones.queue", "solicitud.aprobada"),
+            new BindingKey("pedidos360.solicitudes.events", "pedidos360.notificaciones.queue", "solicitud.rechazada"),
+            new BindingKey("pedidos360.solicitudes.events", "pedidos360.documentos.queue", "solicitud.aprobada"),
+            new BindingKey("pedidos360.solicitudes.audit", "pedidos360.auditoria.queue", "solicitud.creada"),
+            new BindingKey("pedidos360.solicitudes.audit", "pedidos360.auditoria.queue", "solicitud.aprobada"),
+            new BindingKey("pedidos360.solicitudes.audit", "pedidos360.auditoria.queue", "solicitud.rechazada"),
+            new BindingKey("pedidos360.dlx", "pedidos360.notificaciones.dlq", "notificaciones.dead"),
+            new BindingKey("pedidos360.dlx", "pedidos360.documentos.dlq", "documentos.dead"),
+            new BindingKey("pedidos360.dlx", "pedidos360.auditoria.dlq", "auditoria.dead")
+    );
 
     private final RabbitAdmin rabbitAdmin;
 
@@ -32,6 +61,8 @@ public class RabbitAdminService {
 
     public void createQueue(
             QueueRequest request) {
+
+        ensureQueueIsNotEssential(request.name());
 
         try {
 
@@ -57,6 +88,7 @@ public class RabbitAdminService {
                 name,
                 request.name()
         );
+        ensureQueueIsNotEssential(name);
 
         QueueInformation info =
                 Optional.ofNullable(
@@ -114,6 +146,8 @@ public class RabbitAdminService {
     public void deleteQueue(
             String name) {
 
+        ensureQueueIsNotEssential(name);
+
         try {
 
             boolean deleted =
@@ -143,6 +177,8 @@ public class RabbitAdminService {
     public void createExchange(
             ExchangeRequest request) {
 
+        ensureExchangeIsNotEssential(request.name());
+
         try {
 
             rabbitAdmin.declareExchange(
@@ -167,6 +203,7 @@ public class RabbitAdminService {
                 name,
                 request.name()
         );
+        ensureExchangeIsNotEssential(name);
 
         try {
 
@@ -200,6 +237,8 @@ public class RabbitAdminService {
 
     public void deleteExchange(
             String name) {
+
+        ensureExchangeIsNotEssential(name);
 
         try {
 
@@ -247,6 +286,18 @@ public class RabbitAdminService {
 
     public void deleteBinding(
             BindingRequest request) {
+
+        if (ESSENTIAL_BINDINGS.contains(
+                new BindingKey(
+                        request.exchange(),
+                        request.queue(),
+                        request.routingKey() == null ? "" : request.routingKey()
+                )
+        )) {
+            throw new RabbitResourceBusyException(
+                    "No se puede eliminar un binding esencial de Pedidos360"
+            );
+        }
 
         try {
 
@@ -350,4 +401,28 @@ public class RabbitAdminService {
         return value != null
                 && !value.isBlank();
     }
+
+    private void ensureQueueIsNotEssential(String name) {
+        if (ESSENTIAL_QUEUES.contains(name)) {
+            throw new RabbitResourceBusyException(
+                    "El recurso esencial " + name
+                            + " esta reservado para la topologia de Pedidos360"
+            );
+        }
+    }
+
+    private void ensureExchangeIsNotEssential(String name) {
+        if (ESSENTIAL_EXCHANGES.contains(name)) {
+            throw new RabbitResourceBusyException(
+                    "El recurso esencial " + name
+                            + " esta reservado para la topologia de Pedidos360"
+            );
+        }
+    }
+
+    private record BindingKey(
+            String exchange,
+            String queue,
+            String routingKey
+    ) {}
 }

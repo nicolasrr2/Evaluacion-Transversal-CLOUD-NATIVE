@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: pedidos360-auditoria
+
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESSES:localhost:25672,localhost:25673,localhost:25674}
+    username: ${RABBITMQ_USERNAME:admin}
+    password: ${RABBITMQ_PASSWORD:}
+    address-shuffle-mode: random
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 1
+        default-requeue-rejected: false
+
+server:
+  port: 8085
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+pedidos360:
+  messaging:
+    exchanges:
+      solicitudes: pedidos360.solicitudes.events
+      dead-letter: pedidos360.dlx
+      auditoria: pedidos360.solicitudes.audit
+    queues:
+      auditoria: pedidos360.auditoria.queue
+      auditoria-dlq: pedidos360.auditoria.dlq
+    routing-keys:
+      auditoria-creada: solicitud.creada
+      auditoria-aprobada: solicitud.aprobada
+      auditoria-rechazada: solicitud.rechazada
+      auditoria-dead: auditoria.dead

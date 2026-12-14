@@ -17,12 +17,16 @@ public record RabbitMessagingProperties(
 
     public record Queues(
             String documentos,
-            String documentosDlq
+            String documentosDlq,
+            String notificacionesDlq,
+            String auditoriaDlq
     ) {}
 
     public record RoutingKeys(
             String solicitudAprobada,
-            String documentosDead
+            String documentosDead,
+            String notificacionesDead,
+            String auditoriaDead
     ) {}
 
     public record Retry(

@@ -12,6 +12,7 @@ spring:
       simple:
         acknowledge-mode: manual
         prefetch: 1
+        default-requeue-rejected: false
 
 server:
   port: 8082
@@ -31,12 +32,16 @@ pedidos360:
     queues:
       notificaciones: pedidos360.notificaciones.queue
       notificaciones-dlq: pedidos360.notificaciones.dlq
+      documentos-dlq: pedidos360.documentos.dlq
+      auditoria-dlq: pedidos360.auditoria.dlq
 
     routing-keys:
       solicitud-creada: solicitud.creada
       solicitud-aprobada: solicitud.aprobada
       solicitud-rechazada: solicitud.rechazada
       notificaciones-dead: notificaciones.dead
+      documentos-dead: documentos.dead
+      auditoria-dead: auditoria.dead
     retry:
       max-attempts: 3
       initial-interval-ms: 250

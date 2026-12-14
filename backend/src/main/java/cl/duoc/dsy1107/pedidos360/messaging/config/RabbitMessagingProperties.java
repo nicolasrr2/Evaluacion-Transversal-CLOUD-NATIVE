@@ -11,14 +11,17 @@ public record RabbitMessagingProperties(
 
     public record Exchanges(
             String solicitudes,
-            String deadLetter
+            String deadLetter,
+            String auditoria
     ) {}
 
     public record Queues(
             String notificaciones,
             String documentos,
             String notificacionesDlq,
-            String documentosDlq
+            String documentosDlq,
+            String auditoria,
+            String auditoriaDlq
     ) {}
 
     public record RoutingKeys(
@@ -26,6 +29,10 @@ public record RabbitMessagingProperties(
             String solicitudAprobada,
             String solicitudRechazada,
             String notificacionesDead,
-            String documentosDead
+            String documentosDead,
+            String auditoriaCreada,
+            String auditoriaAprobada,
+            String auditoriaRechazada,
+            String auditoriaDead
     ) {}
 }

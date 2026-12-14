@@ -1,16 +1,23 @@
+name: pedidos360-eft-db
+
 services:
   postgres:
     image: postgres:16
-    container_name: pedidos360-postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: pedidos360
-      POSTGRES_USER: pedidos360
-      # Solo para desarrollo local. No usar este valor en ambientes productivos.
-      POSTGRES_PASSWORD: pedidos360
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:15432:5432"
     volumes:
-      - pedidos360-postgres-data:/var/lib/postgresql/data
+      - postgres-eft-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
 volumes:
-  pedidos360-postgres-data:
+  postgres-eft-data:

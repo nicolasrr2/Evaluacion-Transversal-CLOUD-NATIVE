@@ -8,6 +8,7 @@ on:
       - "microservices/notificaciones-service/**"
       - "microservices/documentos-service/**"
       - "microservices/rabbit-admin-service/**"
+      - "microservices/auditoria-service/**"
   pull_request:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - "microservices/notificaciones-service/**"
       - "microservices/documentos-service/**"
       - "microservices/rabbit-admin-service/**"
+      - "microservices/auditoria-service/**"
   workflow_dispatch:
 
 permissions:
@@ -50,6 +52,10 @@ jobs:
 
       - name: Verificar servicio Rabbit Admin
         working-directory: microservices/rabbit-admin-service
+        run: mvn -B clean verify
+
+      - name: Verificar servicio de auditoria
+        working-directory: microservices/auditoria-service
         run: mvn -B clean verify
 
       - name: Verificar JAR generado

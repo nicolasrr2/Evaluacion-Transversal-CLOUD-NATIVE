@@ -39,10 +39,10 @@ public class DocumentProcessor {
         }
 
         log.info(
-                "Documento generado: solicitudId={}, tipo={}, email={}",
+                "Documento generado: eventId={}, solicitudId={}, tipo={}",
+                event.eventId(),
                 event.solicitudId(),
-                event.tipo(),
-                event.creadoPorEmail()
+                event.tipo()
         );
     }
 }

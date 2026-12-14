@@ -2,9 +2,11 @@ package cl.duoc.dsy1107.pedidos360.messaging.config;
 
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,6 +34,15 @@ public class RabbitTopologyConfig {
     public TopicExchange deadLetterExchange() {
         return new TopicExchange(
                 properties.exchanges().deadLetter(),
+                true,
+                false
+        );
+    }
+
+    @Bean
+    public DirectExchange auditoriaExchange() {
+        return new DirectExchange(
+                properties.exchanges().auditoria(),
                 true,
                 false
         );
@@ -74,9 +85,27 @@ public class RabbitTopologyConfig {
     }
 
     @Bean
+    public Queue auditoriaQueue() {
+        return QueueBuilder
+                .durable(properties.queues().auditoria())
+                .quorum()
+                .deadLetterExchange(properties.exchanges().deadLetter())
+                .deadLetterRoutingKey(properties.routingKeys().auditoriaDead())
+                .build();
+    }
+
+    @Bean
+    public Queue auditoriaDlq() {
+        return QueueBuilder
+                .durable(properties.queues().auditoriaDlq())
+                .quorum()
+                .build();
+    }
+
+    @Bean
     public Binding notificacionesCreadaBinding(
-            Queue notificacionesQueue,
-            TopicExchange solicitudesExchange) {
+            @Qualifier("notificacionesQueue") Queue notificacionesQueue,
+            @Qualifier("solicitudesExchange") TopicExchange solicitudesExchange) {
 
         return BindingBuilder
                 .bind(notificacionesQueue)
@@ -86,8 +115,8 @@ public class RabbitTopologyConfig {
 
     @Bean
     public Binding notificacionesAprobadaBinding(
-            Queue notificacionesQueue,
-            TopicExchange solicitudesExchange) {
+            @Qualifier("notificacionesQueue") Queue notificacionesQueue,
+            @Qualifier("solicitudesExchange") TopicExchange solicitudesExchange) {
 
         return BindingBuilder
                 .bind(notificacionesQueue)
@@ -97,8 +126,8 @@ public class RabbitTopologyConfig {
 
     @Bean
     public Binding notificacionesRechazadaBinding(
-            Queue notificacionesQueue,
-            TopicExchange solicitudesExchange) {
+            @Qualifier("notificacionesQueue") Queue notificacionesQueue,
+            @Qualifier("solicitudesExchange") TopicExchange solicitudesExchange) {
 
         return BindingBuilder
                 .bind(notificacionesQueue)
@@ -108,8 +137,8 @@ public class RabbitTopologyConfig {
 
     @Bean
     public Binding documentosAprobadaBinding(
-            Queue documentosQueue,
-            TopicExchange solicitudesExchange) {
+            @Qualifier("documentosQueue") Queue documentosQueue,
+            @Qualifier("solicitudesExchange") TopicExchange solicitudesExchange) {
 
         return BindingBuilder
                 .bind(documentosQueue)
@@ -119,8 +148,8 @@ public class RabbitTopologyConfig {
 
     @Bean
     public Binding notificacionesDlqBinding(
-            Queue notificacionesDlq,
-            TopicExchange deadLetterExchange) {
+            @Qualifier("notificacionesDlq") Queue notificacionesDlq,
+            @Qualifier("deadLetterExchange") TopicExchange deadLetterExchange) {
 
         return BindingBuilder
                 .bind(notificacionesDlq)
@@ -130,12 +159,52 @@ public class RabbitTopologyConfig {
 
     @Bean
     public Binding documentosDlqBinding(
-            Queue documentosDlq,
-            TopicExchange deadLetterExchange) {
+            @Qualifier("documentosDlq") Queue documentosDlq,
+            @Qualifier("deadLetterExchange") TopicExchange deadLetterExchange) {
 
         return BindingBuilder
                 .bind(documentosDlq)
                 .to(deadLetterExchange)
                 .with(properties.routingKeys().documentosDead());
+    }
+
+    @Bean
+    public Binding auditoriaCreadaBinding(
+            @Qualifier("auditoriaQueue") Queue auditoriaQueue,
+            @Qualifier("auditoriaExchange") DirectExchange auditoriaExchange) {
+        return BindingBuilder
+                .bind(auditoriaQueue)
+                .to(auditoriaExchange)
+                .with(properties.routingKeys().auditoriaCreada());
+    }
+
+    @Bean
+    public Binding auditoriaAprobadaBinding(
+            @Qualifier("auditoriaQueue") Queue auditoriaQueue,
+            @Qualifier("auditoriaExchange") DirectExchange auditoriaExchange) {
+        return BindingBuilder
+                .bind(auditoriaQueue)
+                .to(auditoriaExchange)
+                .with(properties.routingKeys().auditoriaAprobada());
+    }
+
+    @Bean
+    public Binding auditoriaRechazadaBinding(
+            @Qualifier("auditoriaQueue") Queue auditoriaQueue,
+            @Qualifier("auditoriaExchange") DirectExchange auditoriaExchange) {
+        return BindingBuilder
+                .bind(auditoriaQueue)
+                .to(auditoriaExchange)
+                .with(properties.routingKeys().auditoriaRechazada());
+    }
+
+    @Bean
+    public Binding auditoriaDlqBinding(
+            @Qualifier("auditoriaDlq") Queue auditoriaDlq,
+            @Qualifier("deadLetterExchange") TopicExchange deadLetterExchange) {
+        return BindingBuilder
+                .bind(auditoriaDlq)
+                .to(deadLetterExchange)
+                .with(properties.routingKeys().auditoriaDead());
     }
 }

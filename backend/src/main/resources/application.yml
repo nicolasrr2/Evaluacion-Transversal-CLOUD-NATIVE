@@ -59,12 +59,15 @@ pedidos360:
     exchanges:
       solicitudes: pedidos360.solicitudes.events
       dead-letter: pedidos360.dlx
+      auditoria: pedidos360.solicitudes.audit
 
     queues:
       notificaciones: pedidos360.notificaciones.queue
       documentos: pedidos360.documentos.queue
       notificaciones-dlq: pedidos360.notificaciones.dlq
       documentos-dlq: pedidos360.documentos.dlq
+      auditoria: pedidos360.auditoria.queue
+      auditoria-dlq: pedidos360.auditoria.dlq
 
     routing-keys:
       solicitud-creada: solicitud.creada
@@ -72,3 +75,7 @@ pedidos360:
       solicitud-rechazada: solicitud.rechazada
       notificaciones-dead: notificaciones.dead
       documentos-dead: documentos.dead
+      auditoria-creada: solicitud.creada
+      auditoria-aprobada: solicitud.aprobada
+      auditoria-rechazada: solicitud.rechazada
+      auditoria-dead: auditoria.dead

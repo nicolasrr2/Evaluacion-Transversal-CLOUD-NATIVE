@@ -1,6 +1,8 @@
 package cl.duoc.dsy1107.pedidos360.rabbitadmin.service;
 
 import cl.duoc.dsy1107.pedidos360.rabbitadmin.dto.ExchangeRequest;
+import cl.duoc.dsy1107.pedidos360.rabbitadmin.dto.BindingRequest;
+import cl.duoc.dsy1107.pedidos360.rabbitadmin.dto.QueueRequest;
 import cl.duoc.dsy1107.pedidos360.rabbitadmin.dto.QueueRequest;
 import cl.duoc.dsy1107.pedidos360.rabbitadmin.exception.RabbitResourceBusyException;
 import cl.duoc.dsy1107.pedidos360.rabbitadmin.exception.RabbitResourceNotFoundException;
@@ -209,5 +211,75 @@ class RabbitAdminServiceTest {
                 .declareExchange(
                         any(Exchange.class)
                 );
+    }
+
+    @Test
+    void eliminarColaEsencialEsRechazado() {
+        assertThrows(
+                RabbitResourceBusyException.class,
+                () -> service.deleteQueue("pedidos360.auditoria.queue")
+        );
+
+        verify(rabbitAdmin, never()).deleteQueue("pedidos360.auditoria.queue");
+    }
+
+    @Test
+    void crearColaConNombreEsencialEsRechazado() {
+        assertThrows(
+                RabbitResourceBusyException.class,
+                () -> service.createQueue(
+                        new QueueRequest(
+                                "pedidos360.auditoria.queue",
+                                "",
+                                ""
+                        )
+                )
+        );
+
+        verify(rabbitAdmin, never()).declareQueue(any(Queue.class));
+    }
+
+    @Test
+    void actualizarExchangeEsencialEsRechazado() {
+        assertThrows(
+                RabbitResourceBusyException.class,
+                () -> service.updateExchange(
+                        "pedidos360.solicitudes.audit",
+                        new ExchangeRequest("pedidos360.solicitudes.audit", "topic")
+                )
+        );
+
+        verify(rabbitAdmin, never()).deleteExchange("pedidos360.solicitudes.audit");
+    }
+
+    @Test
+    void crearExchangeConNombreEsencialEsRechazado() {
+        assertThrows(
+                RabbitResourceBusyException.class,
+                () -> service.createExchange(
+                        new ExchangeRequest(
+                                "pedidos360.solicitudes.audit",
+                                "direct"
+                        )
+                )
+        );
+
+        verify(rabbitAdmin, never()).declareExchange(any(Exchange.class));
+    }
+
+    @Test
+    void eliminarBindingEsencialEsRechazado() {
+        assertThrows(
+                RabbitResourceBusyException.class,
+                () -> service.deleteBinding(
+                        new BindingRequest(
+                                "pedidos360.solicitudes.audit",
+                                "pedidos360.auditoria.queue",
+                                "solicitud.creada"
+                        )
+                )
+        );
+
+        verify(rabbitAdmin, never()).removeBinding(any());
     }
 }

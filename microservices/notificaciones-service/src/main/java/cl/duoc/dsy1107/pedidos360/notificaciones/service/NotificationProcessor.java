@@ -33,10 +33,10 @@ public class NotificationProcessor {
         }
 
         log.info(
-                "Notificacion procesada: solicitudId={}, estado={}, email={}",
+                "Notificacion procesada: eventId={}, solicitudId={}, estado={}",
+                event.eventId(),
                 event.solicitudId(),
-                event.estado(),
-                event.creadoPorEmail()
+                event.estado()
         );
     }
 }

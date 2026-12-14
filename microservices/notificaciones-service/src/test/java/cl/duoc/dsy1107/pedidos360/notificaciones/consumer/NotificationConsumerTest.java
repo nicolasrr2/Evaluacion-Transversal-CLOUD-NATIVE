@@ -44,13 +44,17 @@ class NotificationConsumerTest {
                         ),
                         new RabbitMessagingProperties.Queues(
                                 "pedidos360.notificaciones.queue",
-                                "pedidos360.notificaciones.dlq"
+                                "pedidos360.notificaciones.dlq",
+                                "pedidos360.documentos.dlq",
+                                "pedidos360.auditoria.dlq"
                         ),
                         new RabbitMessagingProperties.RoutingKeys(
                                 "solicitud.creada",
                                 "solicitud.aprobada",
                                 "solicitud.rechazada",
-                                "notificaciones.dead"
+                                "notificaciones.dead",
+                                "documentos.dead",
+                                "auditoria.dead"
                         ),
                         new RabbitMessagingProperties.Retry(
                                 3,
@@ -65,6 +69,7 @@ class NotificationConsumerTest {
         );
 
         event = new SolicitudEvent(
+                "640f9d1c-22f8-41dd-830d-b2809f732f55",
                 10L,
                 "Vacaciones",
                 "APROBADA",

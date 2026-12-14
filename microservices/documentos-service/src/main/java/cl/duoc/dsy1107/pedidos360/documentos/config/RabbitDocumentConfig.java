@@ -67,6 +67,22 @@ public class RabbitDocumentConfig {
     }
 
     @Bean
+    public Queue notificacionesDlq() {
+        return QueueBuilder
+                .durable(properties.queues().notificacionesDlq())
+                .quorum()
+                .build();
+    }
+
+    @Bean
+    public Queue auditoriaDlq() {
+        return QueueBuilder
+                .durable(properties.queues().auditoriaDlq())
+                .quorum()
+                .build();
+    }
+
+    @Bean
     public Binding aprobadaBinding(
             @Qualifier("documentosQueue") Queue queue,
             @Qualifier("solicitudesExchange") TopicExchange exchange) {
@@ -94,6 +110,26 @@ public class RabbitDocumentConfig {
                                 .routingKeys()
                                 .documentosDead()
                 );
+    }
+
+    @Bean
+    public Binding notificacionesDlqBinding(
+            @Qualifier("notificacionesDlq") Queue queue,
+            @Qualifier("deadLetterExchange") TopicExchange exchange) {
+        return BindingBuilder
+                .bind(queue)
+                .to(exchange)
+                .with(properties.routingKeys().notificacionesDead());
+    }
+
+    @Bean
+    public Binding auditoriaDlqBinding(
+            @Qualifier("auditoriaDlq") Queue queue,
+            @Qualifier("deadLetterExchange") TopicExchange exchange) {
+        return BindingBuilder
+                .bind(queue)
+                .to(exchange)
+                .with(properties.routingKeys().auditoriaDead());
     }
 
     @Bean
