@@ -1,32 +1,23 @@
-import {
-  Component,
-  Input,
-  OnInit,
-} from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
-import {
-  DecisionSolicitud,
-  Solicitud,
-} from '../core/models';
+import { AuthService } from '../core/auth.service';
+import { DecisionSolicitud, Solicitud } from '../core/models';
 
 @Component({
   selector: 'app-aprobador-view',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-  ],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './aprobador-view.html',
 })
 export class AprobadorView implements OnInit {
-  @Input() scopes: string[] = [];
+  @Input() scopes?: string[];
 
   solicitudes: Solicitud[] = [];
 
-  comentarios:
-    Record<number, string> = {};
+  comentarios: Record<number, string> = {};
 
   cargando = true;
   procesando: number | null = null;
@@ -36,18 +27,19 @@ export class AprobadorView implements OnInit {
 
   constructor(
     private readonly api: ApiService,
+    private readonly auth: AuthService,
   ) {}
 
+  private get effectiveScopes(): string[] {
+    return this.scopes ?? this.auth.getScopes();
+  }
+
   get puedeLeer(): boolean {
-    return this.scopes.includes(
-      'solicitudes/read',
-    );
+    return this.effectiveScopes.includes('solicitudes/read');
   }
 
   get puedeAprobar(): boolean {
-    return this.scopes.includes(
-      'solicitudes/approve',
-    );
+    return this.effectiveScopes.includes('solicitudes/approve');
   }
 
   ngOnInit(): void {
@@ -59,17 +51,20 @@ export class AprobadorView implements OnInit {
   }
 
   async cargar(): Promise<void> {
+    if (!this.puedeLeer) {
+      this.cargando = false;
+      this.error =
+        'No tienes permisos para consultar las solicitudes pendientes.';
+      return;
+    }
+
     this.cargando = true;
     this.error = '';
 
     try {
-      const data =
-        await this.api.listPendingRequests();
+      const data = await this.api.listPendingRequests();
 
-      this.solicitudes =
-        Array.isArray(data)
-          ? data
-          : [];
+      this.solicitudes = Array.isArray(data) ? data : [];
     } catch (error) {
       this.error =
         error instanceof Error
@@ -84,8 +79,13 @@ export class AprobadorView implements OnInit {
     id: number,
     decision: DecisionSolicitud,
   ): Promise<void> {
-    const comentario =
-      (this.comentarios[id] ?? '').trim();
+    if (!this.puedeAprobar) {
+      this.error =
+        'No tienes permisos (scope solicitudes/approve) para decidir solicitudes.';
+      return;
+    }
+
+    const comentario = (this.comentarios[id] ?? '').trim();
 
     if (!comentario) {
       this.error =
@@ -98,11 +98,7 @@ export class AprobadorView implements OnInit {
     this.mensaje = '';
 
     try {
-      await this.api.decideRequest(
-        id,
-        decision,
-        comentario,
-      );
+      await this.api.decideRequest(id, decision, comentario);
 
       this.mensaje =
         `Solicitud #${id} ${decision.toLowerCase()} correctamente.`;

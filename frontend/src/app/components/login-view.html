@@ -1,0 +1,30 @@
+<div
+  *ngIf="error"
+  class="alert error"
+>
+  {{ error }}
+</div>
+
+<section class="panel login-panel">
+  <h2>
+    Iniciar sesión
+  </h2>
+
+  <p class="muted">
+    La autenticación se realiza mediante
+    Amazon Cognito con OAuth2 Authorization
+    Code + PKCE.
+  </p>
+
+  <button
+    type="button"
+    [disabled]="loading"
+    (click)="login()"
+  >
+    {{
+      loading
+        ? 'Redirigiendo a Cognito...'
+        : 'Iniciar sesión con Cognito'
+    }}
+  </button>
+</section>

@@ -29,6 +29,8 @@ export interface Solicitud {
   comentarioAprobador?: string | null;
   creadoPor?: string | null;
   creadoPorEmail?: string | null;
+  fechaCreacion?: string | null;
+  fechaActualizacion?: string | null;
 }
 
 export interface SolicitudInput {
@@ -39,3 +41,16 @@ export interface SolicitudInput {
 }
 
 export type DecisionSolicitud = 'APROBADA' | 'RECHAZADA';
+
+export interface SessionState {
+  authenticated: boolean;
+  groups: string[];
+  scopes: string[];
+  claims: JwtClaims | null;
+}
+
+export interface RoutePermissionData {
+  roles?: string[];
+  scopes?: string[];
+  match?: 'any' | 'all';
+}

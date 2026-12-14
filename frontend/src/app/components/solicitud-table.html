@@ -23,9 +23,7 @@
     </thead>
 
     <tbody>
-      <tr
-        *ngFor="let solicitud of solicitudes"
-      >
+      <tr *ngFor="let solicitud of solicitudes">
         <td>{{ solicitud.id }}</td>
 
         <td>{{ solicitud.tipo }}</td>
@@ -55,39 +53,37 @@
         </td>
 
         <td>
-          <div
-            *ngIf="
-              puedeEscribir
-              && solicitud.estado === 'PENDIENTE'
-            "
-            class="actions"
-          >
-            <button
-              type="button"
-              class="small secondary"
-              (click)="edit(solicitud)"
+          <div class="actions">
+            <a
+              class="button-link small secondary"
+              [routerLink]="['/solicitudes', solicitud.id]"
             >
-              Editar
-            </button>
+              Detalle
+            </a>
 
-            <button
-              type="button"
-              class="small danger"
-              (click)="remove(solicitud)"
+            <ng-container
+              *ngIf="
+                puedeEscribir
+                && solicitud.estado === 'PENDIENTE'
+              "
             >
-              Eliminar
-            </button>
+              <button
+                type="button"
+                class="small secondary"
+                (click)="edit(solicitud)"
+              >
+                Editar
+              </button>
+
+              <button
+                type="button"
+                class="small danger"
+                (click)="remove(solicitud)"
+              >
+                Eliminar
+              </button>
+            </ng-container>
           </div>
-
-          <span
-            *ngIf="
-              !puedeEscribir
-              || solicitud.estado !== 'PENDIENTE'
-            "
-            class="muted"
-          >
-            Sin acciones
-          </span>
         </td>
       </tr>
     </tbody>

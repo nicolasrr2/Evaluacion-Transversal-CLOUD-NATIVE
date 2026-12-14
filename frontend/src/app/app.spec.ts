@@ -1,102 +1,85 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { App } from './app';
 import { AuthService } from './core/auth.service';
-import { RuntimeConfigService } from './core/runtime-config.service';
+import { SessionState } from './core/models';
 
 describe('App', () => {
+  let sessionSubject: BehaviorSubject<SessionState>;
   let authMock: jasmine.SpyObj<AuthService>;
-  let configMock: jasmine.SpyObj<RuntimeConfigService>;
 
   beforeEach(async () => {
+    sessionSubject = new BehaviorSubject<SessionState>({
+      authenticated: false,
+      groups: [],
+      scopes: [],
+      claims: null,
+    });
+
     authMock = jasmine.createSpyObj<AuthService>(
       'AuthService',
-      [
-        'processReturn',
-        'getAccessToken',
-        'isExpired',
-        'getGroups',
-        'getScopes',
-        'getAccessTokenClaims',
-        'login',
-        'logout',
-      ],
+      ['canAccessSolicitante', 'canAccessAprobador', 'logout'],
+      { session$: sessionSubject.asObservable() },
     );
 
-    configMock = jasmine.createSpyObj<RuntimeConfigService>(
-      'RuntimeConfigService',
-      ['load'],
-    );
-
-    configMock.load.and.returnValue(
-      Promise.resolve(),
-    );
-
-    authMock.processReturn.and.returnValue(
-      Promise.resolve(null),
-    );
-
-    authMock.getAccessToken.and.returnValue(null);
-    authMock.getGroups.and.returnValue([]);
-    authMock.getScopes.and.returnValue([]);
-    authMock.getAccessTokenClaims.and.returnValue(null);
+    authMock.canAccessSolicitante.and.returnValue(false);
+    authMock.canAccessAprobador.and.returnValue(false);
 
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
-        {
-          provide: AuthService,
-          useValue: authMock,
-        },
-        {
-          provide: RuntimeConfigService,
-          useValue: configMock,
-        },
+        provideRouter([]),
+        { provide: AuthService, useValue: authMock },
       ],
     }).compileComponents();
   });
 
   it('should create the Pedidos360 app', () => {
-    const fixture =
-      TestBed.createComponent(App);
-
-    expect(
-      fixture.componentInstance,
-    ).toBeTruthy();
+    const fixture = TestBed.createComponent(App);
+    expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render Pedidos360 title', async () => {
-    const fixture =
-      TestBed.createComponent(App);
-
+  it('should render Pedidos360 title and hide nav when unauthenticated', () => {
+    const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
-    await fixture.whenStable();
-
-    fixture.detectChanges();
-
-    const compiled =
-      fixture.nativeElement as HTMLElement;
-
-    expect(
-      compiled.querySelector('h1')?.textContent,
-    ).toContain('Pedidos360');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('h1')?.textContent).toContain('Pedidos360');
+    expect(compiled.querySelector('nav.top-nav')).toBeNull();
+    expect(compiled.textContent).not.toContain('Cerrar sesión');
   });
 
-  it('should offer Cognito login when there is no active session', async () => {
-    const fixture =
-      TestBed.createComponent(App);
+  it('should render role-appropriate navigation links and logout when authenticated', () => {
+    authMock.canAccessSolicitante.and.returnValue(true);
+    authMock.canAccessAprobador.and.returnValue(false);
 
+    const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
-    await fixture.whenStable();
-
+    sessionSubject.next({
+      authenticated: true,
+      groups: ['solicitantes'],
+      scopes: ['solicitudes/read', 'solicitudes/write'],
+      claims: { sub: 'u1' },
+    });
     fixture.detectChanges();
 
-    const compiled =
-      fixture.nativeElement as HTMLElement;
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('nav.top-nav')?.textContent).toContain(
+      'Dashboard',
+    );
+    expect(compiled.querySelector('nav.top-nav')?.textContent).toContain(
+      'Mis solicitudes',
+    );
+    expect(compiled.querySelector('nav.top-nav')?.textContent).not.toContain(
+      'Aprobador',
+    );
 
-    expect(
-      compiled.textContent,
-    ).toContain('Iniciar sesión con Cognito');
+    const logoutBtn = compiled.querySelector(
+      'header button',
+    ) as HTMLButtonElement;
+    logoutBtn.click();
+    expect(authMock.logout).toHaveBeenCalled();
   });
 });

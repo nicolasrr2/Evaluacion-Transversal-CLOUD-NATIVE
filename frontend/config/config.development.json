@@ -1,0 +1,6 @@
+{
+  "COGNITO_DOMAIN": "https://dsy1107-romo3219801-us-east-1-jmqfzup0u.auth.us-east-1.amazoncognito.com",
+  "COGNITO_CLIENT_ID": "1jhia0kldj8n6787thp1nfoigm",
+  "REDIRECT_URI": "http://localhost:4200/",
+  "API_URL": "/api"
+}

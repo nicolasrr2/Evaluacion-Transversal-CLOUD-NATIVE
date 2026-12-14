@@ -24,106 +24,41 @@
     </button>
   </header>
 
-  <main>
-    <div
-      *ngIf="initializing"
-      class="panel"
-    >
-      Inicializando aplicación...
-    </div>
-
-    <div
-      *ngIf="error"
-      class="alert error"
-    >
-      {{ error }}
-    </div>
-
-    <section
-      *ngIf="
-        !initializing
-        && !authenticated
-      "
-      class="panel login-panel"
-    >
-      <h2>
-        Iniciar sesión
-      </h2>
-
-      <p class="muted">
-        La autenticación se realiza mediante
-        Amazon Cognito con OAuth2 Authorization
-        Code + PKCE.
-      </p>
-
-      <button
-        type="button"
-        (click)="login()"
+  <nav
+    *ngIf="authenticated"
+    class="top-nav"
+    aria-label="Navegación principal"
+  >
+    <div class="top-nav-inner">
+      <a
+        routerLink="/dashboard"
+        routerLinkActive="active"
+        class="nav-link"
       >
-        Iniciar sesión con Cognito
-      </button>
-    </section>
+        Dashboard
+      </a>
 
-    <ng-container
-      *ngIf="
-        !initializing
-        && authenticated
-      "
-    >
-      <section class="session-bar">
-        <div>
-          <strong>
-            Sesión autenticada
-          </strong>
-
-          <span>
-            {{
-              groups.length
-                ? groups.join(', ')
-                : 'Sin grupo asignado'
-            }}
-          </span>
-        </div>
-
-        <div>
-          <strong>
-            Scopes
-          </strong>
-
-          <span>
-            {{
-              scopes.length
-                ? scopes.join(', ')
-                : 'Sin scopes'
-            }}
-          </span>
-        </div>
-      </section>
-
-      <app-solicitante-view
+      <a
         *ngIf="showSolicitante"
-        [scopes]="scopes"
-      />
-
-      <app-aprobador-view
-        *ngIf="showAprobador"
-        [scopes]="scopes"
-      />
-
-      <div
-        *ngIf="
-          !showSolicitante
-          && !showAprobador
-        "
-        class="alert warning"
+        routerLink="/solicitante"
+        routerLinkActive="active"
+        class="nav-link"
       >
-        La sesión es válida, pero el usuario
-        no posee un grupo funcional reconocido.
-      </div>
+        Mis solicitudes
+      </a>
 
-      <app-token-claims
-        [claims]="claims"
-      />
-    </ng-container>
+      <a
+        *ngIf="showAprobador"
+        routerLink="/aprobador"
+        routerLinkActive="active"
+        class="nav-link"
+      >
+        Aprobador
+      </a>
+    </div>
+  </nav>
+
+  <main>
+    <router-outlet />
   </main>
 </div>

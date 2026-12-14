@@ -1,14 +1,8 @@
-import {
-  Component,
-  Input,
-  OnInit,
-} from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Component, Input, OnInit } from '@angular/core';
 import { ApiService } from '../core/api.service';
-import {
-  Solicitud,
-  SolicitudInput,
-} from '../core/models';
+import { AuthService } from '../core/auth.service';
+import { Solicitud, SolicitudInput } from '../core/models';
 import { SolicitudForm } from './solicitud-form';
 import { SolicitudTable } from './solicitud-table';
 
@@ -23,10 +17,11 @@ import { SolicitudTable } from './solicitud-table';
   templateUrl: './solicitante-view.html',
 })
 export class SolicitanteView implements OnInit {
-  @Input() scopes: string[] = [];
+  @Input() scopes?: string[];
 
   solicitudes: Solicitud[] = [];
   editando: Solicitud | null = null;
+  resetFormCounter = 0;
 
   cargando = true;
   guardando = false;
@@ -36,18 +31,19 @@ export class SolicitanteView implements OnInit {
 
   constructor(
     private readonly api: ApiService,
+    private readonly auth: AuthService,
   ) {}
 
+  private get effectiveScopes(): string[] {
+    return this.scopes ?? this.auth.getScopes();
+  }
+
   get puedeLeer(): boolean {
-    return this.scopes.includes(
-      'solicitudes/read',
-    );
+    return this.effectiveScopes.includes('solicitudes/read');
   }
 
   get puedeEscribir(): boolean {
-    return this.scopes.includes(
-      'solicitudes/write',
-    );
+    return this.effectiveScopes.includes('solicitudes/write');
   }
 
   ngOnInit(): void {
@@ -59,17 +55,19 @@ export class SolicitanteView implements OnInit {
   }
 
   async cargar(): Promise<void> {
+    if (!this.puedeLeer) {
+      this.cargando = false;
+      this.error = 'No tienes permisos para consultar tus solicitudes.';
+      return;
+    }
+
     this.cargando = true;
     this.error = '';
 
     try {
-      const data =
-        await this.api.listMyRequests();
+      const data = await this.api.listMyRequests();
 
-      this.solicitudes =
-        Array.isArray(data)
-          ? data
-          : [];
+      this.solicitudes = Array.isArray(data) ? data : [];
     } catch (error) {
       this.error =
         error instanceof Error
@@ -80,29 +78,28 @@ export class SolicitanteView implements OnInit {
     }
   }
 
-  async guardar(
-    input: SolicitudInput,
-  ): Promise<void> {
+  async guardar(input: SolicitudInput): Promise<void> {
+    if (!this.puedeEscribir) {
+      this.error =
+        'No tienes permisos (scope solicitudes/write) para guardar solicitudes.';
+      return;
+    }
+
     this.guardando = true;
     this.error = '';
     this.mensaje = '';
 
     try {
       if (this.editando) {
-        await this.api.updateRequest(
-          this.editando.id,
-          input,
-        );
+        await this.api.updateRequest(this.editando.id, input);
 
-        this.mensaje =
-          'Solicitud actualizada correctamente.';
-
+        this.mensaje = 'Solicitud actualizada correctamente.';
         this.editando = null;
       } else {
         await this.api.createRequest(input);
 
-        this.mensaje =
-          'Solicitud creada correctamente.';
+        this.mensaje = 'Solicitud creada correctamente.';
+        this.resetFormCounter += 1;
       }
 
       await this.cargar();
@@ -116,9 +113,13 @@ export class SolicitanteView implements OnInit {
     }
   }
 
-  editar(
-    solicitud: Solicitud,
-  ): void {
+  editar(solicitud: Solicitud): void {
+    if (!this.puedeEscribir || solicitud.estado !== 'PENDIENTE') {
+      this.error =
+        'Solo puedes editar solicitudes pendientes con permiso de escritura.';
+      return;
+    }
+
     this.editando = solicitud;
 
     window.scrollTo({
@@ -131,9 +132,13 @@ export class SolicitanteView implements OnInit {
     this.editando = null;
   }
 
-  async eliminar(
-    solicitud: Solicitud,
-  ): Promise<void> {
+  async eliminar(solicitud: Solicitud): Promise<void> {
+    if (!this.puedeEscribir || solicitud.estado !== 'PENDIENTE') {
+      this.error =
+        'Solo puedes eliminar solicitudes pendientes con permiso de escritura.';
+      return;
+    }
+
     const confirmed = window.confirm(
       `¿Eliminar la solicitud #${solicitud.id}?`,
     );
@@ -146,12 +151,13 @@ export class SolicitanteView implements OnInit {
     this.mensaje = '';
 
     try {
-      await this.api.deleteRequest(
-        solicitud.id,
-      );
+      await this.api.deleteRequest(solicitud.id);
 
-      this.mensaje =
-        'Solicitud eliminada correctamente.';
+      if (this.editando?.id === solicitud.id) {
+        this.editando = null;
+      }
+
+      this.mensaje = 'Solicitud eliminada correctamente.';
 
       await this.cargar();
     } catch (error) {

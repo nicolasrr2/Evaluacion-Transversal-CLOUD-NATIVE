@@ -1,5 +1,6 @@
 <form
   class="solicitud-form"
+  novalidate
   (ngSubmit)="submit()"
 >
   <div class="form-grid">
@@ -7,6 +8,7 @@
       Tipo
       <input
         name="tipo"
+        maxlength="80"
         [(ngModel)]="model.tipo"
         placeholder="Ej. Vacaciones"
         required
@@ -37,6 +39,7 @@
       Motivo
       <textarea
         name="motivo"
+        maxlength="500"
         [(ngModel)]="model.motivo"
         rows="3"
         required

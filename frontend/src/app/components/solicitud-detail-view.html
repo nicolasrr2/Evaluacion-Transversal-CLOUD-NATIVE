@@ -1,0 +1,110 @@
+<section class="panel view">
+  <div class="section-header">
+    <div>
+      <p class="eyebrow">
+        Detalle de solicitud
+      </p>
+
+      <h2>
+        {{
+          solicitud
+            ? 'Solicitud #' + solicitud.id
+            : 'Consulta de solicitud'
+        }}
+      </h2>
+    </div>
+
+    <a
+      class="button-link secondary"
+      [routerLink]="backRoute"
+    >
+      Volver
+    </a>
+  </div>
+
+  <p
+    *ngIf="cargando"
+    class="muted"
+  >
+    Cargando detalle de la solicitud...
+  </p>
+
+  <div
+    *ngIf="error"
+    class="alert error"
+  >
+    {{ error }}
+  </div>
+
+  <article
+    *ngIf="!cargando && solicitud"
+    class="request-card"
+  >
+    <div class="section-header">
+      <div>
+        <p class="eyebrow">
+          Tipo
+        </p>
+
+        <h3>
+          {{ solicitud.tipo }}
+        </h3>
+      </div>
+
+      <span
+        class="badge"
+        [ngClass]="estadoClass(solicitud.estado)"
+      >
+        {{ solicitud.estado }}
+      </span>
+    </div>
+
+    <dl class="detail-grid">
+      <div>
+        <dt>Fecha inicio</dt>
+        <dd>{{ solicitud.fechaInicio }}</dd>
+      </div>
+
+      <div>
+        <dt>Fecha fin</dt>
+        <dd>{{ solicitud.fechaFin }}</dd>
+      </div>
+
+      <div>
+        <dt>Solicitante</dt>
+        <dd>
+          {{
+            solicitud.creadoPorEmail
+              || solicitud.creadoPor
+              || 'No informado'
+          }}
+        </dd>
+      </div>
+
+      <div>
+        <dt>Comentario aprobador</dt>
+        <dd>
+          {{
+            solicitud.comentarioAprobador
+              || 'Sin comentario'
+          }}
+        </dd>
+      </div>
+
+      <div *ngIf="solicitud.fechaCreacion">
+        <dt>Fecha creación</dt>
+        <dd>{{ solicitud.fechaCreacion }}</dd>
+      </div>
+
+      <div *ngIf="solicitud.fechaActualizacion">
+        <dt>Última actualización</dt>
+        <dd>{{ solicitud.fechaActualizacion }}</dd>
+      </div>
+
+      <div class="wide">
+        <dt>Motivo</dt>
+        <dd>{{ solicitud.motivo }}</dd>
+      </div>
+    </dl>
+  </article>
+</section>

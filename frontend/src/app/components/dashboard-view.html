@@ -1,0 +1,99 @@
+<section class="session-bar">
+  <div>
+    <strong>
+      Sesión autenticada · {{ userDisplay }}
+    </strong>
+
+    <span>
+      {{
+        groups.length
+          ? groups.join(', ')
+          : 'Sin grupo asignado'
+      }}
+    </span>
+  </div>
+
+  <div>
+    <strong>
+      Scopes
+    </strong>
+
+    <span>
+      {{
+        scopes.length
+          ? scopes.join(', ')
+          : 'Sin scopes'
+      }}
+    </span>
+  </div>
+</section>
+
+<section class="panel view">
+  <p class="eyebrow">
+    Panel principal
+  </p>
+
+  <h2>
+    Resumen operativo
+  </h2>
+
+  <div class="dashboard-cards">
+    <article
+      *ngIf="showSolicitante"
+      class="request-card"
+    >
+      <p class="eyebrow">
+        Rol solicitante
+      </p>
+
+      <h3>
+        Mis solicitudes
+      </h3>
+
+      <p class="muted">
+        Crea, edita, consulta o elimina tus solicitudes en estado pendiente.
+      </p>
+
+      <a
+        class="button-link"
+        routerLink="/solicitante"
+      >
+        Ir a mis solicitudes
+      </a>
+    </article>
+
+    <article
+      *ngIf="showAprobador"
+      class="request-card"
+    >
+      <p class="eyebrow">
+        Rol aprobador
+      </p>
+
+      <h3>
+        Bandeja de aprobación
+      </h3>
+
+      <p class="muted">
+        Revisa solicitudes pendientes y registra aprobaciones o rechazos con comentario.
+      </p>
+
+      <a
+        class="button-link"
+        routerLink="/aprobador"
+      >
+        Ir a bandeja aprobador
+      </a>
+    </article>
+  </div>
+
+  <div
+    *ngIf="!showSolicitante && !showAprobador"
+    class="alert warning"
+  >
+    La sesión es válida, pero el usuario
+    no posee un grupo funcional reconocido.
+  </div>
+</section>
+
+<app-token-claims [claims]="claims" />

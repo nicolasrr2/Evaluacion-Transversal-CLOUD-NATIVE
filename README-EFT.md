@@ -144,3 +144,29 @@ No usar `docker compose down -v`, `docker volume rm` ni comandos que seleccionen
 | `rabbitmq/e2e.ps1` | `ADMIN_CREATE_BIND_VERIFY_PASS`, protección esencial HTTP 409, producción/consumo, 3/3 mensajes inválidos registrados en sus DLQ, `DLQ_ALL_CONSUMED_PASS` y `CLEANUP_OK` |
 
 El publicador backend tiene pruebas unitarias para creación, aprobación y rechazo, con el mismo `eventId` en el exchange topic y el exchange direct de auditoría. El E2E publica eventos sintéticos mediante la API Management para probar el enrutamiento y consumo real de los microservicios; no ejecuta el flujo HTTP completo del backend ni usa PostgreSQL. Las DLQ registran ID, causa RabbitMQ, cola de origen y fecha sin serializar datos de solicitud en sus propios logs.
+
+
+## Frontend Angular y Autenticación — Bloque 05
+
+El frontend Angular 20 fue refactorizado con arquitectura modular basada en rutas, guards funcionales, interceptor HTTP y separación explícita de entornos de desarrollo y producción.
+
+### Cambios principales
+
+- **Enrutamiento y guards ([`app.routes.ts`](frontend/src/app/app.routes.ts), [`auth.guard.ts`](frontend/src/app/core/auth.guard.ts))**: rutas protegidas `/dashboard`, `/solicitante`, `/aprobador`, `/solicitudes/:id` y `/acceso-denegado`, además de `/login` con `guestGuard`. `authGuard` valida sesión no expirada; `roleGuard` verifica grupos Cognito y scopes sin depender solo de controles visuales.
+- **Interceptor JWT y manejo HTTP ([`auth.interceptor.ts`](frontend/src/app/core/auth.interceptor.ts), [`api.service.ts`](frontend/src/app/core/api.service.ts))**: migración de `fetch` a `HttpClient` con `authInterceptor`, que adjunta `Authorization: Bearer <token>` únicamente cuando la URL coincide en origen y prefijo de ruta con `API_URL` ([`RuntimeConfigService.isAuthorizedApiUrl`](frontend/src/app/core/runtime-config.service.ts)). Maneja tokens expirados y HTTP `401` limpiando la sesión y redirigiendo a `/login`; normaliza HTTP `403`, `404` y `>= 500` sin exponer trazas ni HTML del servidor.
+- **OAuth2/OIDC + Cognito PKCE ([`auth.service.ts`](frontend/src/app/core/auth.service.ts), [`app.config.ts`](frontend/src/app/app.config.ts))**: inicialización previa al enrutamiento con `provideAppInitializer`; limpieza garantizada de `code_verifier`, `state` y parámetros OAuth en URL incluso ante errores; estado reactivo de sesión (`session$`) y verificación de expiración.
+- **Vistas y formularios**: nueva vista de detalle ([`SolicitudDetailView`](frontend/src/app/components/solicitud-detail-view.ts)) conectada a `GET /solicitudes/{id}`; limpieza del formulario tras crear solicitudes ([`SolicitanteView`](frontend/src/app/components/solicitante-view.ts), [`SolicitudForm`](frontend/src/app/components/solicitud-form.ts)); validación `novalidate` de campos obligatorios, longitudes máximas y rango de fechas; verificación programática de permisos en acciones de solicitante y aprobador ([`AprobadorView`](frontend/src/app/components/aprobador-view.ts)).
+- **Separación dev/prod y Docker cloud**: [`environment.ts`](frontend/src/environments/environment.ts) apunta en producción a `/config.json` (AWS API Gateway `https://rg1s7zzjuc.execute-api.us-east-1.amazonaws.com` y exige HTTPS en producción); [`environment.development.ts`](frontend/src/environments/environment.development.ts) apunta en desarrollo a [`config/config.development.json`](frontend/config/config.development.json) (`REDIRECT_URI=http://localhost:4200/`, `API_URL=/api` con [`proxy.conf.json`](frontend/proxy.conf.json)), excluido del bundle de producción. Se incorporaron [`frontend/Dockerfile`](frontend/Dockerfile), [`frontend/nginx.conf`](frontend/nginx.conf) (fallback SPA y `Cache-Control: no-store` en `/config.json`) y [`frontend/.dockerignore`](frontend/.dockerignore).
+
+### Resultados Frontend EFT (2026-12-14)
+
+| Verificación | Resultado |
+|---|---|
+| `npm ci` | Exitoso (`0` errores) |
+| `npm test -- --watch=false --browsers=ChromeHeadless` | `32/32` pruebas aprobadas, `0` fallidas, `0` omitidas (Chrome Headless) |
+| `npm run build` (producción) | Exitoso; bundle inicial `356.22 kB` (`dist/frontend/browser` con `config.json` apuntando a API Gateway y sin `config.development.json`) |
+| `npx ng build --configuration development` | Exitoso; incluye `config.development.json` solo en configuración de desarrollo |
+| `docker build --check -f frontend/Dockerfile frontend` | Exitoso (`Check complete, no warnings found`) |
+| Revisión de secretos en fuentes y bundle `dist` | Sin secretos, client secrets ni credenciales AWS expuestas |
+
+Las pruebas unitarias validan PKCE, estado OAuth, guards, interceptor, manejo de errores HTTP `401`/`403`/`404`/`500` y flujos de vistas de forma local; no sustituyen la prueba end-to-end contra AWS Cognito Hosted UI, API Gateway y Amplify desplegados en cloud (pendiente para los bloques cloud).

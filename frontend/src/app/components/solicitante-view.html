@@ -44,6 +44,7 @@
       <app-solicitud-form
         [initialData]="editando"
         [submitting]="guardando"
+        [resetTrigger]="resetFormCounter"
         (submitted)="guardar($event)"
         (cancelled)="cancelarEdicion()"
       />

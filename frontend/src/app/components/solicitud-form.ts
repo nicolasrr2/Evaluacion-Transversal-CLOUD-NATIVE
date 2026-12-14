@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import {
   Component,
   EventEmitter,
@@ -6,38 +7,27 @@ import {
   Output,
   SimpleChanges,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  Solicitud,
-  SolicitudInput,
-} from '../core/models';
+import { Solicitud, SolicitudInput } from '../core/models';
 
 @Component({
   selector: 'app-solicitud-form',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-  ],
+  imports: [CommonModule, FormsModule],
   templateUrl: './solicitud-form.html',
 })
 export class SolicitudForm implements OnChanges {
   @Input() initialData: Solicitud | null = null;
   @Input() submitting = false;
+  @Input() resetTrigger = 0;
 
-  @Output() submitted =
-    new EventEmitter<SolicitudInput>();
-
-  @Output() cancelled =
-    new EventEmitter<void>();
+  @Output() submitted = new EventEmitter<SolicitudInput>();
+  @Output() cancelled = new EventEmitter<void>();
 
   model: SolicitudInput = this.empty();
   error = '';
 
-  ngOnChanges(
-    changes: SimpleChanges,
-  ): void {
+  ngOnChanges(changes: SimpleChanges): void {
     if (changes['initialData']) {
       this.model = this.initialData
         ? {
@@ -48,6 +38,12 @@ export class SolicitudForm implements OnChanges {
           }
         : this.empty();
 
+      this.error = '';
+      return;
+    }
+
+    if (changes['resetTrigger'] && !changes['resetTrigger'].firstChange) {
+      this.model = this.empty();
       this.error = '';
     }
   }
@@ -66,15 +62,21 @@ export class SolicitudForm implements OnChanges {
       !clean.fechaFin ||
       !clean.motivo
     ) {
-      this.error =
-        'Completa todos los campos obligatorios.';
+      this.error = 'Completa todos los campos obligatorios.';
       return;
     }
 
-    if (
-      clean.fechaFin <
-      clean.fechaInicio
-    ) {
+    if (clean.tipo.length > 80) {
+      this.error = 'El tipo no puede superar los 80 caracteres.';
+      return;
+    }
+
+    if (clean.motivo.length > 500) {
+      this.error = 'El motivo no puede superar los 500 caracteres.';
+      return;
+    }
+
+    if (clean.fechaFin < clean.fechaInicio) {
       this.error =
         'La fecha fin no puede ser anterior a la fecha inicio.';
       return;

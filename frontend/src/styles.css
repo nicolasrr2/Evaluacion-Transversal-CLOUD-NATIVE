@@ -315,3 +315,72 @@ dd {
     grid-column: auto;
   }
 }
+
+.form-error {
+  padding: .65rem .9rem;
+  border-radius: 8px;
+  border-left: 4px solid #c43228;
+}
+
+.top-nav {
+  background: #ffffff;
+  border-bottom: 1px solid #dde4ef;
+}
+
+.top-nav-inner {
+  width: min(1180px, calc(100% - 2rem));
+  margin: 0 auto;
+  display: flex;
+  gap: .5rem;
+  padding: .65rem 0;
+  flex-wrap: wrap;
+}
+
+.nav-link {
+  text-decoration: none;
+  color: #344054;
+  font-weight: 600;
+  padding: .45rem .85rem;
+  border-radius: 8px;
+}
+
+.nav-link:hover {
+  background: #eef3fd;
+  color: #1e429f;
+}
+
+.nav-link.active {
+  background: #2457d6;
+  color: #ffffff;
+}
+
+.button-link {
+  display: inline-block;
+  text-decoration: none;
+  border-radius: 8px;
+  padding: .7rem 1rem;
+  background: #2457d6;
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.button-link:hover {
+  filter: brightness(.95);
+}
+
+.button-link.secondary {
+  background: #e8eefc;
+  color: #1e429f;
+}
+
+.button-link.small {
+  padding: .45rem .65rem;
+  font-size: .86rem;
+}
+
+.dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
