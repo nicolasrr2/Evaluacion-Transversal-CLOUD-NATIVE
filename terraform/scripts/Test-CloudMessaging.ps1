@@ -79,7 +79,7 @@ if (-not $SolicitanteToken -or -not $AprobadorToken) {
 
 $suffix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $request = @{
-    tipo="EFT-MESSAGE-$suffix"
+    tipo="EFT-VALIDACION-MESSAGE-$suffix"
     fechaInicio=[DateTime]::UtcNow.ToString("yyyy-MM-dd")
     fechaFin=[DateTime]::UtcNow.AddDays(1).ToString("yyyy-MM-dd")
     motivo="Prueba mensajeria cloud controlada $suffix"

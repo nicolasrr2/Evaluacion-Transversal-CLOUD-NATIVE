@@ -204,7 +204,26 @@ try {
     if (@($listedGroups | Where-Object { $_.groupId -eq $group }).Count -ne 1) {
         throw "Temporary consumer group was not returned by GET /admin/groups."
     }
-    $offsets = Invoke-Json "GET" "$base/admin/groups/$group/offsets" $null
+    $record = "eft-admin-" + [Guid]::NewGuid().ToString("N")
+    $producerArguments = $composePrefix + @(
+        "exec", "-T", "-i", "kafka1", "kafka-console-producer",
+        "--bootstrap-server", "kafka1:29092",
+        "--topic", $topic
+    )
+    $record | & docker @producerArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not publish the temporary record to '$topic'."
+    }
+
+    $offsets = $null
+    $offsetDeadline = [DateTime]::UtcNow.AddSeconds(12)
+    do {
+        $offsets = Invoke-Json "GET" "$base/admin/groups/$group/offsets" $null
+        if (@($offsets | Where-Object { $_.topic -eq $topic }).Count -gt 0) {
+            break
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $offsetDeadline)
     if (@($offsets | Where-Object { $_.topic -eq $topic }).Count -lt 1) {
         throw "Active group offsets did not include the temporary topic."
     }

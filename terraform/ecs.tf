@@ -338,6 +338,16 @@ resource "aws_security_group" "microservices" {
   }
 }
 
+# Permite el tunel SSM desde la EC2 RabbitMQ al servicio privado Rabbit Admin.
+resource "aws_vpc_security_group_ingress_rule" "rabbit_admin_from_rabbitmq_ec2" {
+  description                  = "Rabbit Admin por SSM desde EC2 RabbitMQ"
+  security_group_id            = aws_security_group.microservices.id
+  referenced_security_group_id = aws_security_group.rabbitmq.id
+  from_port                    = 8084
+  to_port                      = 8084
+  ip_protocol                  = "tcp"
+}
+
 resource "aws_security_group" "rabbitmq" {
   name        = "dsy1107-romo3219801-rabbitmq-sg"
   description = "RabbitMQ EC2 host interno con AMQP restringido a la VPC"

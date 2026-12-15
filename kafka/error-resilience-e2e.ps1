@@ -37,6 +37,11 @@ $temporaryTopics = @(
     $exhaustEventsTopic,
     "$exhaustEventsTopic.DLT"
 )
+$temporaryGroups = @(
+    "$prefix-analytics",
+    "$prefix-metrics",
+    "$prefix-retry-exhaust"
+)
 
 New-Item -ItemType Directory -Path $logDirectory | Out-Null
 
@@ -123,7 +128,8 @@ function Start-LabService {
         [string] $InputTopic,
         [string] $OutputTopic,
         [string] $Name,
-        [switch] $MemoryMetrics
+        [switch] $MemoryMetrics,
+        [string] $MaxRetries = '3'
     )
 
     $env:KAFKA_ENABLED = 'true'
@@ -131,7 +137,7 @@ function Start-LabService {
     $env:KAFKA_CONSUMER_GROUP_ID = $Group
     $env:KAFKA_SOLICITUDES_EVENTS_TOPIC = $InputTopic
     $env:KAFKA_SOLICITUDES_ANALYTICS_TOPIC = $OutputTopic
-    $env:KAFKA_MAX_RETRIES = '3'
+    $env:KAFKA_MAX_RETRIES = $MaxRetries
     $env:KAFKA_RETRY_INITIAL_INTERVAL = '250ms'
     $env:KAFKA_RETRY_MAX_INTERVAL = '2s'
     $env:KAFKA_RETRY_MULTIPLIER = '2.0'
@@ -232,7 +238,7 @@ try {
     Wait-MetricsApi $metricsPort
 
     $analyticsProcessId = Start-LabService $analyticsJar.FullName "$analyticsPort" "$prefix-analytics" `
-        $eventsTopic $analyticsTopic 'analytics'
+        $eventsTopic $analyticsTopic 'analytics' -MaxRetries '6'
     Start-Sleep -Seconds 5
 
     $occurredAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
@@ -444,6 +450,48 @@ finally {
         }
     }
     Start-Sleep -Milliseconds 500
+
+    $remainingGroups = @($temporaryGroups)
+    $groupCleanupError = $null
+    $groupCleanupDeadline = [DateTime]::UtcNow.AddSeconds(60)
+    do {
+        try {
+            $existingGroups = @(
+                Invoke-KafkaCommand @(
+                    'kafka-consumer-groups', '--bootstrap-server', $bootstrap, '--list'
+                ) | ForEach-Object { "$_".Trim() }
+            )
+            foreach ($group in $temporaryGroups) {
+                if ($group -notlike "$prefix-*") {
+                    throw "Refusing to delete a consumer group outside the temporary prefix: $group"
+                }
+                if ($existingGroups -contains $group) {
+                    Invoke-KafkaCommand @(
+                        'kafka-consumer-groups', '--bootstrap-server', $bootstrap,
+                        '--delete', '--group', $group
+                    ) | Out-Null
+                }
+            }
+            $remainingList = @(
+                Invoke-KafkaCommand @(
+                    'kafka-consumer-groups', '--bootstrap-server', $bootstrap, '--list'
+                ) | ForEach-Object { "$_".Trim() }
+            )
+            $remainingGroups = @($temporaryGroups | Where-Object { $remainingList -contains $_ })
+            $groupCleanupError = $null
+        }
+        catch {
+            $groupCleanupError = $_.Exception.Message
+        }
+        if ($remainingGroups.Count -gt 0) {
+            Start-Sleep -Seconds 1
+        }
+    } while ($remainingGroups.Count -gt 0 -and [DateTime]::UtcNow -lt $groupCleanupDeadline)
+
+    if ($remainingGroups.Count -gt 0) {
+        $detail = if ($groupCleanupError) { " Last error: $groupCleanupError" } else { "" }
+        $cleanupErrors += "Temporary consumer groups remain after cleanup: $($remainingGroups -join ',').$detail"
+    }
 
     foreach ($topic in $temporaryTopics) {
         if ($topic -like "$prefix*") {

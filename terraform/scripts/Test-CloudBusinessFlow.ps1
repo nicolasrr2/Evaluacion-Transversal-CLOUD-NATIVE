@@ -80,7 +80,7 @@ $invalid=Invoke-Http GET "/solicitudes/mias" (ConvertTo-SecureString "invalid" -
 if ($invalid.Status-ne401) { Record "JWT invalido" "FAIL" "Esperado 401, recibido $($invalid.Status)" } else { Record "JWT invalido" "PASS" "HTTP 401" }
 
 $suffix=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-$base=@{tipo="EFT-BIZ-$suffix";fechaInicio="2026-12-15";fechaFin="2026-12-16";motivo="Prueba cloud controlada $suffix"}
+$base=@{tipo="EFT-VALIDACION-BIZ-$suffix";fechaInicio="2026-12-15";fechaFin="2026-12-16";motivo="Prueba cloud controlada $suffix"}
 $created=Invoke-Http POST "/solicitudes" $SolicitanteToken $base
 if ($created.Status-ne201 -or -not $created.Body.id) { Record "Creacion" "FAIL" "HTTP $($created.Status) sin ID"; $results|ConvertTo-Json -Depth 5; return }
 $deleteId=[long]$created.Body.id
@@ -88,7 +88,7 @@ $mine=Invoke-Http GET "/solicitudes/mias" $SolicitanteToken
 if ($mine.Status-ne200 -or -not ($mine.Body.id -contains $deleteId)) { Record "Solicitudes propias" "FAIL" "No se encontro la solicitud creada" } else { Record "Solicitudes propias" "PASS" "Solicitud $deleteId visible" }
 $detail=Invoke-Http GET "/solicitudes/$deleteId" $SolicitanteToken
 if ($detail.Status-ne200 -or [long]$detail.Body.id-ne$deleteId) { Record "Detalle" "FAIL" "HTTP $($detail.Status)" } else { Record "Detalle" "PASS" "Solicitud $deleteId" }
-$edit=$base.Clone();$edit.tipo="EFT-BIZ-EDIT-$suffix"
+$edit=$base.Clone();$edit.tipo="EFT-VALIDACION-BIZ-EDIT-$suffix"
 $updated=Invoke-Http PUT "/solicitudes/$deleteId" $SolicitanteToken $edit
 if ($updated.Status-ne200) { Record "Edicion" "FAIL" "HTTP $($updated.Status)" } else { Record "Edicion" "PASS" "Solicitud $deleteId" }
 $deleted=Invoke-Http DELETE "/solicitudes/$deleteId" $SolicitanteToken

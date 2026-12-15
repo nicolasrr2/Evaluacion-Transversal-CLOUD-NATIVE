@@ -25,6 +25,28 @@ Describe "Contratos de seguridad de scripts EFT" {
         ($text -match '\[string\]\$Token') | Should Be $false
     }
 
+    It "Las solicitudes cloud de prueba usan el prefijo EFT-VALIDACION" {
+        $business = Get-Content (Join-Path $scripts "Test-CloudBusinessFlow.ps1") -Raw
+        $messaging = Get-Content (Join-Path $scripts "Test-CloudMessaging.ps1") -Raw
+        ($business -match 'EFT-VALIDACION-BIZ-') | Should Be $true
+        ($messaging -match 'EFT-VALIDACION-MESSAGE-') | Should Be $true
+    }
+
+    It "Los tuneles SSM de administracion usan reglas de origen restringidas" {
+        $ecs = Get-Content (Join-Path $repo "terraform\ecs.tf") -Raw
+        $kafka = Get-Content (Join-Path $repo "terraform\kafka.tf") -Raw
+        $rabbitRule = [regex]::Match($ecs, '(?ms)resource "aws_vpc_security_group_ingress_rule" "rabbit_admin_from_rabbitmq_ec2"\s*\{(.*?)^\}').Groups[1].Value
+        $kafkaRule = [regex]::Match($kafka, '(?ms)resource "aws_vpc_security_group_ingress_rule" "kafka_admin_from_kafka_ec2"\s*\{(.*?)^\}').Groups[1].Value
+        ($rabbitRule -match 'security_group_id\s*=\s*aws_security_group\.microservices\.id') | Should Be $true
+        ($rabbitRule -match 'referenced_security_group_id\s*=\s*aws_security_group\.rabbitmq\.id') | Should Be $true
+        ($rabbitRule -match 'from_port\s*=\s*8084\s+to_port\s*=\s*8084\s+ip_protocol\s*=\s*"tcp"') | Should Be $true
+        ($rabbitRule -match 'cidr_ipv4|cidr_ipv6|prefix_list_id') | Should Be $false
+        ($kafkaRule -match 'security_group_id\s*=\s*aws_security_group\.microservices\.id') | Should Be $true
+        ($kafkaRule -match 'referenced_security_group_id\s*=\s*aws_security_group\.kafka\.id') | Should Be $true
+        ($kafkaRule -match 'from_port\s*=\s*8086\s+to_port\s*=\s*8086\s+ip_protocol\s*=\s*"tcp"') | Should Be $true
+        ($kafkaRule -match 'cidr_ipv4|cidr_ipv6|prefix_list_id') | Should Be $false
+    }
+
     It "Mensajeria y administracion exigen autorizacion" {
         $messaging = Get-Content (Join-Path $scripts "Test-CloudMessaging.ps1") -Raw
         $admin = Get-Content (Join-Path $scripts "Test-CloudAdmin.ps1") -Raw
@@ -58,6 +80,12 @@ Describe "Modos TestMode sin AWS" {
     }
     It "Demo Rabbit no inicia contenedores en TestMode" {
         { & (Join-Path $scripts "Test-RabbitTwoNodesDemo.ps1") -TestMode } | Should Not Throw
+    }
+    It "Demo Rabbit conserva el contrato REST y rechaza particiones en modo de prueba" {
+        $result = & (Join-Path $scripts "Test-RabbitTwoNodesDemo.ps1") -TestMode
+        $result.RestContract | Should Be $true
+        $result.ClusterValidation | Should Be $true
+        $result.HttpErrorBodyCapture | Should Be $true
     }
     It "DeployFrontend entra en TestMode" {
         { & (Join-Path $scripts "Deploy-Frontend.ps1") -TestMode } | Should Not Throw

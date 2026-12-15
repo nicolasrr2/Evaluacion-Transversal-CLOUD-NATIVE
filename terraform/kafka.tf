@@ -71,6 +71,16 @@ resource "aws_security_group" "kafka" {
   }
 }
 
+# Permite el tunel SSM desde la EC2 Kafka al servicio privado Kafka Admin.
+resource "aws_vpc_security_group_ingress_rule" "kafka_admin_from_kafka_ec2" {
+  description                  = "Kafka Admin por SSM desde EC2 Kafka"
+  security_group_id            = aws_security_group.microservices.id
+  referenced_security_group_id = aws_security_group.kafka.id
+  from_port                    = 8086
+  to_port                      = 8086
+  ip_protocol                  = "tcp"
+}
+
 resource "aws_instance" "kafka" {
   ami                         = data.aws_ami.amazon_linux_2023.id
   instance_type               = var.kafka_instance_type
