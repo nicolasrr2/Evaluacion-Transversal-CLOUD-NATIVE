@@ -119,7 +119,7 @@ public class SolicitudService {
                 solicitud
         );
 
-        return SolicitudResponse.desde(solicitud);
+        return SolicitudResponse.desde(repository.save(solicitud));
     }
 
     public void eliminar(
@@ -161,6 +161,7 @@ public class SolicitudService {
         solicitud.setComentarioAprobador(
                 request.getComentario().trim()
         );
+        repository.save(solicitud);
 
         if (solicitud.getEstado() == EstadoSolicitud.APROBADA) {
             eventPublisher.publicarAprobada(solicitud);

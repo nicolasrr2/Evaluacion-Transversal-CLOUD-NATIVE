@@ -1,21 +1,39 @@
-name: Backend - Despliegue
+name: Backend - Publicación de imágenes
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Escriba PUBLISH para autorizar"
+        required: true
+        type: string
+      modules:
+        description: "Modulos separados por coma (solo backend en esta actualizacion)"
+        required: false
+        default: "backend"
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: pedidos360-backend-production
+  group: pedidos360-backend-publication
   cancel-in-progress: false
 
 jobs:
-  deploy-backend:
-    name: Desplegar backend y microservicios en ECS
+  publish-backend:
+    name: Publicar ocho imágenes sin despliegue automático
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Requerir autorización explícita
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          MODULES: ${{ inputs.modules }}
+        run: |
+          test "$CONFIRM" = "PUBLISH"
+          test "$MODULES" = "backend"
+
       - name: Descargar código
         uses: actions/checkout@v4
 
@@ -26,24 +44,11 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Compilar, probar y empaquetar backend
-        working-directory: backend
-        run: mvn -B clean verify
-
-      - name: Compilar, probar y empaquetar microservicios
+      - name: Compilar y probar el backend seleccionado
         run: |
           set -euo pipefail
-          for svc in \
-            microservices/notificaciones-service \
-            microservices/documentos-service \
-            microservices/rabbit-admin-service \
-            microservices/auditoria-service \
-            microservices/analytics-service \
-            microservices/metrics-service \
-            microservices/kafka-admin-service; do
-            echo "==> Compilando $svc"
-            (cd "$svc" && mvn -B clean verify)
-          done
+          test -z "$(git status --porcelain)"
+          (cd backend && mvn -B clean verify)
 
       - name: Configurar credenciales AWS
         uses: aws-actions/configure-aws-credentials@v4
@@ -57,124 +62,52 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Construir y publicar imágenes ECR
+      - name: Construir, publicar y registrar digests por SHA
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_SHA: ${{ github.sha }}
-          ECR_BACKEND: ${{ vars.ECR_REPOSITORY_BACKEND }}
-          ECR_NOTIFICACIONES: ${{ vars.ECR_REPOSITORY_NOTIFICACIONES }}
-          ECR_DOCUMENTOS: ${{ vars.ECR_REPOSITORY_DOCUMENTOS }}
-          ECR_RABBIT_ADMIN: ${{ vars.ECR_REPOSITORY_RABBIT_ADMIN }}
-          ECR_AUDITORIA: ${{ vars.ECR_REPOSITORY_AUDITORIA }}
-          ECR_ANALYTICS: ${{ vars.ECR_REPOSITORY_ANALYTICS }}
-          ECR_METRICS: ${{ vars.ECR_REPOSITORY_METRICS }}
-          ECR_KAFKA_ADMIN: ${{ vars.ECR_REPOSITORY_KAFKA_ADMIN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           set -euo pipefail
-          ECR_BACKEND="${ECR_BACKEND:-dsy1107-romo3219801-backend}"
-          ECR_NOTIFICACIONES="${ECR_NOTIFICACIONES:-dsy1107-romo3219801-notificaciones}"
-          ECR_DOCUMENTOS="${ECR_DOCUMENTOS:-dsy1107-romo3219801-documentos}"
-          ECR_RABBIT_ADMIN="${ECR_RABBIT_ADMIN:-dsy1107-romo3219801-rabbit-admin}"
-          ECR_AUDITORIA="${ECR_AUDITORIA:-dsy1107-romo3219801-auditoria}"
-          ECR_ANALYTICS="${ECR_ANALYTICS:-dsy1107-romo3219801-analytics}"
-          ECR_METRICS="${ECR_METRICS:-dsy1107-romo3219801-metrics}"
-          ECR_KAFKA_ADMIN="${ECR_KAFKA_ADMIN:-dsy1107-romo3219801-kafka-admin}"
+          aws_account="$(aws sts get-caller-identity --query Account --output text)"
+          test "$aws_account" = "370935937254"
 
           build_and_push() {
             local repo="$1"
             local dir="$2"
-            docker build --tag "$REGISTRY/$repo:latest" --tag "$REGISTRY/$repo:$IMAGE_SHA" --file "$dir/Dockerfile" "$dir"
-            docker push "$REGISTRY/$repo:latest"
+            docker build --platform linux/amd64 --tag "$REGISTRY/$repo:$IMAGE_SHA" --file "$dir/Dockerfile" "$dir"
             docker push "$REGISTRY/$repo:$IMAGE_SHA"
+            digest="$(aws ecr describe-images \
+              --repository-name "$repo" \
+              --image-ids imageTag="$IMAGE_SHA" \
+              --region "${AWS_REGION:-us-east-1}" \
+              --query 'imageDetails[0].imageDigest' \
+              --output text)"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Digest inválido"; exit 1; }
+            echo "$repo=$digest" >> "$GITHUB_STEP_SUMMARY"
           }
 
-          build_and_push "$ECR_BACKEND" backend
-          build_and_push "$ECR_NOTIFICACIONES" microservices/notificaciones-service
-          build_and_push "$ECR_DOCUMENTOS" microservices/documentos-service
-          build_and_push "$ECR_RABBIT_ADMIN" microservices/rabbit-admin-service
-          build_and_push "$ECR_AUDITORIA" microservices/auditoria-service
-          build_and_push "$ECR_ANALYTICS" microservices/analytics-service
-          build_and_push "$ECR_METRICS" microservices/metrics-service
-          build_and_push "$ECR_KAFKA_ADMIN" microservices/kafka-admin-service
+          build_and_push dsy1107-romo3219801-backend backend
+          digest="$(aws ecr describe-images --repository-name dsy1107-romo3219801-backend --image-ids imageTag="$IMAGE_SHA" --region "${AWS_REGION:-us-east-1}" --query 'imageDetails[0].imageDigest' --output text)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Digest inválido"; exit 1; }
+          jq -n \
+            --arg accountId "$aws_account" \
+            --arg region "${AWS_REGION:-us-east-1}" \
+            --arg commit "$IMAGE_SHA" \
+            --arg module "backend" \
+            --arg repository "dsy1107-romo3219801-backend" \
+            --arg digest "$digest" \
+            --arg tag "$IMAGE_SHA" \
+            '{accountId:$accountId,region:$region,commit:$commit,images:[{module:$module,repository:$repository,digest:$digest,tag:$tag}]}' \
+            > image-manifest.json
+          echo "dsy1107-romo3219801-backend=$digest" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Forzar nuevo deployment ECS
-        env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-          ECS_SERVICE_BACKEND: ${{ vars.ECS_SERVICE_BACKEND }}
-          ECS_SERVICE_NOTIFICACIONES: ${{ vars.ECS_SERVICE_NOTIFICACIONES }}
-          ECS_SERVICE_DOCUMENTOS: ${{ vars.ECS_SERVICE_DOCUMENTOS }}
-          ECS_SERVICE_RABBIT_ADMIN: ${{ vars.ECS_SERVICE_RABBIT_ADMIN }}
-          ECS_SERVICE_AUDITORIA: ${{ vars.ECS_SERVICE_AUDITORIA }}
-          ECS_SERVICE_ANALYTICS: ${{ vars.ECS_SERVICE_ANALYTICS }}
-          ECS_SERVICE_METRICS: ${{ vars.ECS_SERVICE_METRICS }}
-          ECS_SERVICE_KAFKA_ADMIN: ${{ vars.ECS_SERVICE_KAFKA_ADMIN }}
-        run: |
-          set -euo pipefail
-          ECS_CLUSTER="${ECS_CLUSTER:-dsy1107-romo3219801-cluster}"
-          ECS_SERVICE_BACKEND="${ECS_SERVICE_BACKEND:-dsy1107-romo3219801-backend-service}"
-          ECS_SERVICE_NOTIFICACIONES="${ECS_SERVICE_NOTIFICACIONES:-dsy1107-romo3219801-notificaciones-service}"
-          ECS_SERVICE_DOCUMENTOS="${ECS_SERVICE_DOCUMENTOS:-dsy1107-romo3219801-documentos-service}"
-          ECS_SERVICE_RABBIT_ADMIN="${ECS_SERVICE_RABBIT_ADMIN:-dsy1107-romo3219801-rabbit-admin-service}"
-          ECS_SERVICE_AUDITORIA="${ECS_SERVICE_AUDITORIA:-dsy1107-romo3219801-auditoria-service}"
-          ECS_SERVICE_ANALYTICS="${ECS_SERVICE_ANALYTICS:-dsy1107-romo3219801-analytics-service}"
-          ECS_SERVICE_METRICS="${ECS_SERVICE_METRICS:-dsy1107-romo3219801-metrics-service}"
-          ECS_SERVICE_KAFKA_ADMIN="${ECS_SERVICE_KAFKA_ADMIN:-dsy1107-romo3219801-kafka-admin-service}"
+      - name: Guardar manifiesto privado de ejecución
+        uses: actions/upload-artifact@v4
+        with:
+          name: pedidos360-image-manifest-${{ github.sha }}
+          path: image-manifest.json
+          retention-days: 7
 
-          for SERVICE in \
-            "$ECS_SERVICE_BACKEND" \
-            "$ECS_SERVICE_NOTIFICACIONES" \
-            "$ECS_SERVICE_DOCUMENTOS" \
-            "$ECS_SERVICE_RABBIT_ADMIN" \
-            "$ECS_SERVICE_AUDITORIA" \
-            "$ECS_SERVICE_ANALYTICS" \
-            "$ECS_SERVICE_METRICS" \
-            "$ECS_SERVICE_KAFKA_ADMIN"; do
-            echo "==> Actualizando servicio ECS: $SERVICE"
-            RESPONSE=$(aws ecs update-service \
-              --cluster "$ECS_CLUSTER" \
-              --service "$SERVICE" \
-              --force-new-deployment \
-              --output json)
-
-            SERVICE_STATUS=$(jq -r '.service.status // ""' <<< "$RESPONSE")
-            DESIRED_COUNT=$(jq -r '.service.desiredCount // ""' <<< "$RESPONSE")
-            RUNNING_COUNT=$(jq -r '.service.runningCount // ""' <<< "$RESPONSE")
-            PENDING_COUNT=$(jq -r '.service.pendingCount // ""' <<< "$RESPONSE")
-            TASK_DEFINITION=$(jq -r '.service.taskDefinition // ""' <<< "$RESPONSE")
-            PRIMARY_COUNT=$(jq '[.service.deployments[]? | select(.status == "PRIMARY")] | length' <<< "$RESPONSE")
-            PRIMARY_ROLLOUT=$(jq -r '[.service.deployments[]? | select(.status == "PRIMARY") | .rolloutState][0] // ""' <<< "$RESPONSE")
-
-            echo "Estado del servicio: $SERVICE_STATUS"
-            echo "Desired: $DESIRED_COUNT"
-            echo "Running: $RUNNING_COUNT"
-            echo "Pending: $PENDING_COUNT"
-            echo "Task definition: $TASK_DEFINITION"
-            echo "Deployments PRIMARY: $PRIMARY_COUNT"
-            echo "Rollout PRIMARY: $PRIMARY_ROLLOUT"
-
-            if [[ "$SERVICE_STATUS" != "ACTIVE" ]]; then
-              echo "ECS no aceptó un servicio ACTIVE"
-              exit 1
-            fi
-
-            if [[ "$PRIMARY_COUNT" -lt 1 ]]; then
-              echo "ECS no devolvió un deployment PRIMARY"
-              exit 1
-            fi
-
-            if [[ "$PRIMARY_ROLLOUT" != "IN_PROGRESS" && "$PRIMARY_ROLLOUT" != "COMPLETED" ]]; then
-              echo "Rollout PRIMARY inválido: $PRIMARY_ROLLOUT"
-              exit 1
-            fi
-          done
-
-      - name: Mostrar resumen
-        env:
-          IMAGE_SHA: ${{ github.sha }}
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-        run: |
-          echo "Imágenes publicadas en ECR correctamente: $IMAGE_SHA"
-          echo "Deployment solicitado y aceptado por ECS para los 8 servicios Java."
-          echo "SHA: $GITHUB_SHA"
-          echo "Cluster: ${ECS_CLUSTER:-dsy1107-romo3219801-cluster}"
-          echo "La verificación posterior de estabilidad mediante DescribeServices se omite porque AWS Academy aplica un explicit deny a ecs:DescribeServices."
+      - name: Confirmar que no hubo despliegue ECS
+        run: echo "PUBLICACION COMPLETADA; ECS no fue actualizado por este workflow"

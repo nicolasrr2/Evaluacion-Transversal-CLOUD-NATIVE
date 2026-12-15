@@ -1,0 +1,54 @@
+name: pedidos360-rabbitmq-demo-two-nodes
+
+x-rabbitmq-environment: &rabbitmq-environment
+  RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEMO_USER:?RABBITMQ_DEMO_USER required}
+  RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEMO_PASSWORD:?RABBITMQ_DEMO_PASSWORD required}
+  RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_DEMO_ERLANG_COOKIE:?RABBITMQ_DEMO_ERLANG_COOKIE required}
+
+x-rabbitmq-common: &rabbitmq-common
+  image: rabbitmq:4-management
+  restart: unless-stopped
+  networks:
+    - rabbitmq_demo_two_nodes
+  healthcheck:
+    test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 30s
+
+services:
+  demo-rabbitmq-1:
+    <<: *rabbitmq-common
+    hostname: demo-rabbitmq-1
+    environment:
+      <<: *rabbitmq-environment
+      RABBITMQ_NODENAME: rabbit@demo-rabbitmq-1
+    ports:
+      - "127.0.0.1:25685:5672"
+      - "127.0.0.1:15685:15672"
+    volumes:
+      - demo_rabbitmq_data_1:/var/lib/rabbitmq
+      - ./rabbitmq.demo.conf:/etc/rabbitmq/rabbitmq.conf:ro
+
+  demo-rabbitmq-2:
+    <<: *rabbitmq-common
+    hostname: demo-rabbitmq-2
+    environment:
+      <<: *rabbitmq-environment
+      RABBITMQ_NODENAME: rabbit@demo-rabbitmq-2
+    ports:
+      - "127.0.0.1:25686:5672"
+      - "127.0.0.1:15686:15672"
+    volumes:
+      - demo_rabbitmq_data_2:/var/lib/rabbitmq
+      - ./rabbitmq.demo.conf:/etc/rabbitmq/rabbitmq.conf:ro
+
+volumes:
+  demo_rabbitmq_data_1:
+  demo_rabbitmq_data_2:
+
+networks:
+  rabbitmq_demo_two_nodes:
+    name: pedidos360-rabbitmq-demo-two-nodes
+    driver: bridge

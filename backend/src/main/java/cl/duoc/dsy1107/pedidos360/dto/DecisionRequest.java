@@ -3,6 +3,7 @@ package cl.duoc.dsy1107.pedidos360.dto;
 import cl.duoc.dsy1107.pedidos360.entity.EstadoSolicitud;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 public class DecisionRequest {
 
@@ -10,6 +11,7 @@ public class DecisionRequest {
     private EstadoSolicitud decision;
 
     @NotBlank
+    @Size(max = 1000)
     private String comentario;
 
     public EstadoSolicitud getDecision() { return decision; }

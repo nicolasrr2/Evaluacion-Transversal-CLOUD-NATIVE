@@ -3,11 +3,13 @@ package cl.duoc.dsy1107.pedidos360.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public class SolicitudRequest {
 
     @NotBlank
+    @Size(max = 80)
     private String tipo;
 
     @NotNull
@@ -17,6 +19,7 @@ public class SolicitudRequest {
     private LocalDate fechaFin;
 
     @NotBlank
+    @Size(max = 500)
     private String motivo;
 
     @AssertTrue(message = "fechaFin no puede ser anterior a fechaInicio")

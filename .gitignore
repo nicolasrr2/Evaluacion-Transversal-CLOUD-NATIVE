@@ -25,8 +25,28 @@ backend/.env
 .DS_Store
 Thumbs.db
 .vscode/
+*.swp
+*.tmp
+*~
 
 rabbitmq/.env
+backend/.env
+frontend/.env
+frontend/.env.*
+**/*.tfplan
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/terraform.tfstate.d/
+**/.terraform/
+**/node_modules/
+**/dist/
+**/target/
+**/.angular/
+**/coverage/
+**/*.log
+**/e2e-*.log*
 
 **/target/
 

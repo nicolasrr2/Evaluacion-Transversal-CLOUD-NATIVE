@@ -42,6 +42,10 @@ export class ApiService {
   }
 
   createRequest(input: SolicitudInput): Promise<Solicitud> {
+    const validationError = this.validateRequestInput(input);
+    if (validationError) {
+      return Promise.reject(new Error(validationError));
+    }
     return this.request<Solicitud>('POST', '/solicitudes', input);
   }
 
@@ -49,6 +53,10 @@ export class ApiService {
     id: number,
     input: SolicitudInput,
   ): Promise<Solicitud> {
+    const validationError = this.validateRequestInput(input);
+    if (validationError) {
+      return Promise.reject(new Error(validationError));
+    }
     return this.request<Solicitud>(
       'PUT',
       `/solicitudes/${encodeURIComponent(id)}`,
@@ -79,6 +87,13 @@ export class ApiService {
       return Promise.reject(
         new Error(
           'El comentario es obligatorio para decidir una solicitud.',
+        ),
+      );
+    }
+    if (cleanComment.length > 1000) {
+      return Promise.reject(
+        new Error(
+          'El comentario no puede superar los 1000 caracteres.',
         ),
       );
     }
@@ -114,5 +129,24 @@ export class ApiService {
         : this.http.request<T>(method, url);
 
     return firstValueFrom(observable);
+  }
+
+  private validateRequestInput(input: SolicitudInput): string | null {
+    const tipo = input.tipo?.trim() ?? '';
+    const motivo = input.motivo?.trim() ?? '';
+
+    if (!tipo || !input.fechaInicio || !input.fechaFin || !motivo) {
+      return 'Completa todos los campos obligatorios.';
+    }
+    if (tipo.length > 80) {
+      return 'El tipo no puede superar los 80 caracteres.';
+    }
+    if (motivo.length > 500) {
+      return 'El motivo no puede superar los 500 caracteres.';
+    }
+    if (input.fechaFin < input.fechaInicio) {
+      return 'La fecha fin no puede ser anterior a la fecha inicio.';
+    }
+    return null;
   }
 }

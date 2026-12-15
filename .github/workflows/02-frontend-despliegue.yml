@@ -2,6 +2,11 @@ name: Frontend - Despliegue
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Escriba DEPLOY-FRONTEND para autorizar"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +24,12 @@ jobs:
       run:
         working-directory: frontend
     steps:
+      - name: Requerir autorización explícita
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          test "$CONFIRM" = "DEPLOY-FRONTEND"
+
       - name: Descargar código
         uses: actions/checkout@v4
 
@@ -55,6 +66,9 @@ jobs:
       - name: Compilar frontend Angular productivo
         run: npm run build
 
+      - name: Ejecutar pruebas Angular
+        run: npm test -- --watch=false --browsers=ChromeHeadless
+
       - name: Localizar salida de producción Angular
         run: |
           set -euo pipefail
@@ -81,6 +95,9 @@ jobs:
           set -euo pipefail
           unzip -Z1 frontend-amplify.zip
           unzip -Z1 frontend-amplify.zip | grep -Fxq "index.html"
+          unzip -Z1 frontend-amplify.zip | grep -Fxq "config.json"
+          unzip -p frontend-amplify.zip config.json | jq -e '.COGNITO_DOMAIN and .COGNITO_CLIENT_ID and .REDIRECT_URI and .API_URL' >/dev/null
+          unzip -p frontend-amplify.zip config.json | jq -e '(.API_URL | startswith("https://")) and (.REDIRECT_URI | startswith("https://"))' >/dev/null
 
       - name: Configurar credenciales AWS
         uses: aws-actions/configure-aws-credentials@v4
@@ -102,15 +119,15 @@ jobs:
             --app-id "$AMPLIFY_APP_ID" \
             --branch-name "$AMPLIFY_BRANCH" \
             --output json)
+          printf '%s' "$RESPONSE" > amplify-deployment.json
+          chmod 600 amplify-deployment.json
           echo "job_id=$(jq -r '.jobId' <<< "$RESPONSE")" >> "$GITHUB_OUTPUT"
-          echo "zip_upload_url=$(jq -r '.zipUploadUrl' <<< "$RESPONSE")" >> "$GITHUB_OUTPUT"
 
       - name: Subir ZIP a Amplify
         working-directory: .
-        env:
-          ZIP_UPLOAD_URL: ${{ steps.amplify-deployment.outputs.zip_upload_url }}
         run: |
           set -euo pipefail
+          ZIP_UPLOAD_URL="$(jq -r '.zipUploadUrl' amplify-deployment.json)"
           curl --fail-with-body --silent --show-error \
             --request PUT \
             --upload-file frontend-amplify.zip \

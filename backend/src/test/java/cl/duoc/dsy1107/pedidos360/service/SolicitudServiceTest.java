@@ -211,6 +211,28 @@ class SolicitudServiceTest {
                 );
     }
 
+    @Test
+    void actualizarPersisteUnaVezSinDuplicarPublicaciones() {
+        Solicitud solicitud = solicitud(
+                1L,
+                "owner",
+                EstadoSolicitud.PENDIENTE
+        );
+
+        when(repository.findById(1L))
+                .thenReturn(Optional.of(solicitud));
+        when(repository.save(any(Solicitud.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.actualizar(1L, request, "owner");
+
+        verify(repository).save(solicitud);
+        verify(eventPublisher, org.mockito.Mockito.never())
+                .publicarAprobada(any(Solicitud.class));
+        verify(applicationEventPublisher, org.mockito.Mockito.never())
+                .publishEvent(any(SolicitudKafkaEvent.class));
+    }
+
     private Solicitud solicitud(
             Long id,
             String owner,

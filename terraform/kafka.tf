@@ -375,7 +375,7 @@ resource "aws_ecs_task_definition" "analytics" {
   container_definitions = jsonencode([
     {
       name      = "pedidos360-analytics"
-      image     = "${aws_ecr_repository.analytics.repository_url}:latest"
+      image     = "${aws_ecr_repository.analytics.repository_url}@sha256:041f1174b87713a2472fd2139dc847b1de858e09f56336305c3f9abfe00ead49"
       essential = true
 
       portMappings = [
@@ -429,7 +429,7 @@ resource "aws_ecs_task_definition" "metrics" {
   container_definitions = jsonencode([
     {
       name      = "pedidos360-metrics"
-      image     = "${aws_ecr_repository.metrics.repository_url}:latest"
+      image     = "${aws_ecr_repository.metrics.repository_url}@sha256:fecce94358aa20c9d71bcf41827058421450ce53ad2ac0d9d48ea4c945d1e031"
       essential = true
 
       portMappings = [
@@ -487,7 +487,7 @@ resource "aws_ecs_task_definition" "kafka_admin" {
   container_definitions = jsonencode([
     {
       name      = "pedidos360-kafka-admin"
-      image     = "${aws_ecr_repository.kafka_admin.repository_url}:latest"
+      image     = "${aws_ecr_repository.kafka_admin.repository_url}@sha256:f244f6b39abc00200f351419ee0e3aca93d00e0fcdf184875880db6390561d0f"
       essential = true
 
       portMappings = [

@@ -151,4 +151,34 @@ describe('ApiService', () => {
       'El identificador de la solicitud no es válido.',
     );
   });
+
+  it('should reject decision comments longer than 1000 characters', async () => {
+    await expectAsync(
+      service.decideRequest(1, 'APROBADA', 'x'.repeat(1001)),
+    ).toBeRejectedWithError(
+      'El comentario no puede superar los 1000 caracteres.',
+    );
+  });
+
+  it('should reject invalid request input before HTTP call', async () => {
+    await expectAsync(
+      service.createRequest({
+        tipo: '',
+        fechaInicio: '2026-12-20',
+        fechaFin: '2026-12-21',
+        motivo: 'Test',
+      }),
+    ).toBeRejectedWithError('Completa todos los campos obligatorios.');
+
+    await expectAsync(
+      service.updateRequest(1, {
+        tipo: 'Permiso',
+        fechaInicio: '2026-12-21',
+        fechaFin: '2026-12-20',
+        motivo: 'Test',
+      }),
+    ).toBeRejectedWithError(
+      'La fecha fin no puede ser anterior a la fecha inicio.',
+    );
+  });
 });
