@@ -25,6 +25,23 @@ Describe "Contratos de seguridad de scripts EFT" {
         ($text -match '\[string\]\$Token') | Should Be $false
     }
 
+    It "API Gateway permite los encabezados reales del interceptor sin CORS comodin" {
+        $interceptor = Get-Content (Join-Path $repo "frontend\src\app\core\auth.interceptor.ts") -Raw
+        $terraform = Get-Content (Join-Path $repo "terraform\apigateway.tf") -Raw
+        $setHeaders = [regex]::Match($interceptor, '(?s)setHeaders:\s*\{(.*?)\}').Groups[1].Value
+        $angularHeaders = @([regex]::Matches($setHeaders, '(?m)^\s*[''"]?([A-Za-z][A-Za-z-]*)[''"]?\s*:') |
+            ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() })
+        $cors = [regex]::Match($terraform, '(?ms)cors_configuration\s*\{(.*?)^\s*\}').Groups[1].Value
+        $allowHeaders = [regex]::Match($cors, '(?s)allow_headers\s*=\s*\[(.*?)\]').Groups[1].Value
+        $allowedHeaders = @([regex]::Matches($allowHeaders, '"([^"]+)"') |
+            ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() })
+        foreach ($header in $angularHeaders) {
+            ($allowedHeaders -contains $header) | Should Be $true
+        }
+        ($allowedHeaders -contains "*") | Should Be $false
+        ($allowedHeaders -contains "cache-control") | Should Be $true
+    }
+
     It "Las solicitudes cloud de prueba usan el prefijo EFT-VALIDACION" {
         $business = Get-Content (Join-Path $scripts "Test-CloudBusinessFlow.ps1") -Raw
         $messaging = Get-Content (Join-Path $scripts "Test-CloudMessaging.ps1") -Raw
@@ -72,8 +89,26 @@ Describe "Modos TestMode sin AWS" {
     It "CloudMessaging entra en TestMode" {
         { & (Join-Path $scripts "Test-CloudMessaging.ps1") -TestMode } | Should Not Throw
     }
+    It "CloudMessaging valida los mensajes reales, el ID exacto y el periodo de consulta" {
+        $output = & (Join-Path $scripts "Test-CloudMessaging.ps1") -TestMode
+        $result = (($output -join "`n") | ConvertFrom-Json)
+        ($result | Where-Object { $_.Check -eq "CloudWatch event filters" }).Status | Should Be "PASS"
+    }
     It "CloudAdmin entra en TestMode" {
         { & (Join-Path $scripts "Test-CloudAdmin.ps1") -TestMode } | Should Not Throw
+    }
+    It "CloudAdmin valida Rabbit publish, Kafka JSON y resultados fallidos sin AWS" {
+        $result = & (Join-Path $scripts "Test-CloudAdmin.ps1") -TestMode
+        $result.RabbitPublishContract | Should Be $true
+        $result.KafkaDescriptionContract | Should Be $true
+        $result.FailuresAreFatal | Should Be $true
+    }
+    It "CloudBusinessFlow valida fechas relativas y lecturas posteriores sin AWS" {
+        $output = & (Join-Path $scripts "Test-CloudBusinessFlow.ps1") -TestMode
+        $result = (($output -join "`n") | ConvertFrom-Json)
+        ($result | Where-Object { $_.Name -eq "CRUD read-back contracts" }).Status | Should Be "PASS"
+        $businessSource = Get-Content (Join-Path $scripts "Test-CloudBusinessFlow.ps1") -Raw
+        ([regex]::Matches($businessSource, 'Invoke-Http POST "/solicitudes"')).Count | Should Be 3
     }
     It "OpenCloudConsole entra en TestMode" {
         { & (Join-Path $scripts "Open-CloudConsole.ps1") -Target rabbitmq -TestMode } | Should Not Throw

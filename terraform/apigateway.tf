@@ -9,7 +9,7 @@ resource "aws_apigatewayv2_api" "api_manager" {
       "https://main.${aws_amplify_app.frontend.default_domain}"
     ]
     allow_methods = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
-    allow_headers = ["authorization", "content-type"]
+    allow_headers = ["authorization", "content-type", "cache-control"]
     max_age       = 300
   }
 }

@@ -57,8 +57,62 @@ function JwtClaims([securestring]$Token) {
     finally { if ($plain) { $plain=[string]::Empty } }
 }
 
+function New-BusinessRequestData([string]$Suffix,[DateTime]$ReferenceDate) {
+    if ($ReferenceDate -eq [DateTime]::MinValue) { $ReferenceDate = [DateTime]::UtcNow }
+    $startDate = $ReferenceDate.ToUniversalTime().Date
+    return @{
+        tipo = "EFT-VALIDACION-BIZ-$Suffix"
+        fechaInicio = $startDate.ToString("yyyy-MM-dd",[Globalization.CultureInfo]::InvariantCulture)
+        fechaFin = $startDate.AddDays(1).ToString("yyyy-MM-dd",[Globalization.CultureInfo]::InvariantCulture)
+        motivo = "Prueba cloud controlada $Suffix"
+    }
+}
+function Test-UpdatedSolicitud([object]$Detail,[long]$ExpectedId,[string]$ExpectedType) {
+    return ($null -ne $Detail -and [long]$Detail.id -eq $ExpectedId -and
+        [string]$Detail.tipo -eq $ExpectedType)
+}
+function Test-DeletedSolicitud([object]$Response) {
+    return ($null -ne $Response -and [int]$Response.Status -eq 404)
+}
+function Test-SolicitudDecision([object]$Detail,[long]$ExpectedId,[string]$ExpectedState) {
+    return ($null -ne $Detail -and [long]$Detail.id -eq $ExpectedId -and
+        [string]$Detail.estado -eq $ExpectedState)
+}
+function Test-BusinessFlowContracts {
+    $today = [DateTime]::UtcNow.Date
+    $request = New-BusinessRequestData -Suffix "test" -ReferenceDate $today
+    $expectedStart = $today.ToString("yyyy-MM-dd",[Globalization.CultureInfo]::InvariantCulture)
+    $expectedEnd = $today.AddDays(1).ToString("yyyy-MM-dd",[Globalization.CultureInfo]::InvariantCulture)
+    $edit = [pscustomobject]@{ id=42; tipo="EFT-VALIDACION-BIZ-EDIT-test" }
+    $approved = [pscustomobject]@{ id=43; estado="APROBADA" }
+    $rejected = [pscustomobject]@{ id=44; estado="RECHAZADA" }
+    if ($request.fechaInicio -ne $expectedStart -or $request.fechaFin -ne $expectedEnd -or
+        -not (Test-UpdatedSolicitud $edit 42 "EFT-VALIDACION-BIZ-EDIT-test") -or
+        -not (Test-DeletedSolicitud ([pscustomobject]@{Status=404})) -or
+        -not (Test-SolicitudDecision $approved 43 "APROBADA") -or
+        -not (Test-SolicitudDecision $rejected 44 "RECHAZADA")) {
+        throw "Business flow regression contract failed."
+    }
+    if ((Test-DeletedSolicitud ([pscustomobject]@{Status=200})) -or
+        (Test-SolicitudDecision $approved 43 "RECHAZADA")) {
+        throw "Business flow accepted an incorrect post-write state."
+    }
+    return [pscustomobject]@{
+        RelativeDates = $true
+        UpdatedReadBack = $true
+        DeletedReadBack = $true
+        DecisionReadBack = $true
+    }
+}
+
 if (-not $ApiUrl.StartsWith("https://")) { throw "API URL debe usar HTTPS" }
-if ($TestMode) { Record "Test mode" "PASS" "Sin solicitudes ni tokens"; $results|ConvertTo-Json -Depth 4; return }
+if ($TestMode) {
+    $contract = Test-BusinessFlowContracts
+    Record "Test mode" "PASS" "Sin solicitudes ni tokens"
+    Record "CRUD read-back contracts" "PASS" "Fechas relativas, update, delete 404 y decisiones persistidas"
+    $results|ConvertTo-Json -Depth 4
+    return
+}
 if (-not $AuthorizeCleanup) { Record "Autorizacion" "NOT RUN" "Use -AuthorizeCleanup"; $results|ConvertTo-Json -Depth 4; return }
 $confirmation=Read-Host "Escriba CLOUD-BUSINESS-EFT"
 if ($confirmation-ne"CLOUD-BUSINESS-EFT") { throw "Autorizacion no confirmada" }
@@ -80,7 +134,7 @@ $invalid=Invoke-Http GET "/solicitudes/mias" (ConvertTo-SecureString "invalid" -
 if ($invalid.Status-ne401) { Record "JWT invalido" "FAIL" "Esperado 401, recibido $($invalid.Status)" } else { Record "JWT invalido" "PASS" "HTTP 401" }
 
 $suffix=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-$base=@{tipo="EFT-VALIDACION-BIZ-$suffix";fechaInicio="2026-12-15";fechaFin="2026-12-16";motivo="Prueba cloud controlada $suffix"}
+$base=New-BusinessRequestData -Suffix "$suffix" -ReferenceDate ([DateTime]::UtcNow)
 $created=Invoke-Http POST "/solicitudes" $SolicitanteToken $base
 if ($created.Status-ne201 -or -not $created.Body.id) { Record "Creacion" "FAIL" "HTTP $($created.Status) sin ID"; $results|ConvertTo-Json -Depth 5; return }
 $deleteId=[long]$created.Body.id
@@ -90,9 +144,16 @@ $detail=Invoke-Http GET "/solicitudes/$deleteId" $SolicitanteToken
 if ($detail.Status-ne200 -or [long]$detail.Body.id-ne$deleteId) { Record "Detalle" "FAIL" "HTTP $($detail.Status)" } else { Record "Detalle" "PASS" "Solicitud $deleteId" }
 $edit=$base.Clone();$edit.tipo="EFT-VALIDACION-BIZ-EDIT-$suffix"
 $updated=Invoke-Http PUT "/solicitudes/$deleteId" $SolicitanteToken $edit
-if ($updated.Status-ne200) { Record "Edicion" "FAIL" "HTTP $($updated.Status)" } else { Record "Edicion" "PASS" "Solicitud $deleteId" }
+$updatedDetail=Invoke-Http GET "/solicitudes/$deleteId" $SolicitanteToken
+if ($updated.Status-ne200 -or $updatedDetail.Status-ne200 -or
+    -not (Test-UpdatedSolicitud $updatedDetail.Body $deleteId $edit.tipo)) {
+    Record "Edicion" "FAIL" "La consulta posterior no confirmo los datos actualizados"
+} else { Record "Edicion" "PASS" "Solicitud $deleteId actualizada y consultada nuevamente" }
 $deleted=Invoke-Http DELETE "/solicitudes/$deleteId" $SolicitanteToken
-if ($deleted.Status-ne204) { Record "Eliminacion" "FAIL" "HTTP $($deleted.Status)" } else { Record "Eliminacion" "PASS" "Solicitud temporal $deleteId eliminada" }
+$deletedDetail=Invoke-Http GET "/solicitudes/$deleteId" $SolicitanteToken
+if ($deleted.Status-ne204 -or -not (Test-DeletedSolicitud $deletedDetail)) {
+    Record "Eliminacion" "FAIL" "DELETE HTTP $($deleted.Status); consulta posterior HTTP $($deletedDetail.Status)"
+} else { Record "Eliminacion" "PASS" "Solicitud temporal $deleteId eliminada y GET devolvio 404" }
 
 $approve=Invoke-Http POST "/solicitudes" $SolicitanteToken $base
 $reject=Invoke-Http POST "/solicitudes" $SolicitanteToken $base
@@ -102,8 +163,16 @@ $pending=Invoke-Http GET "/solicitudes/pendientes" $AprobadorToken
 if ($pending.Status-ne200) { Record "Pendientes aprobador" "FAIL" "HTTP $($pending.Status)" } else { Record "Pendientes aprobador" "PASS" "HTTP 200" }
 $approved=Invoke-Http PATCH "/solicitudes/$approveId/decision" $AprobadorToken @{decision="APROBADA";comentario="Aprobada EFT $suffix"}
 $rejected=Invoke-Http PATCH "/solicitudes/$rejectId/decision" $AprobadorToken @{decision="RECHAZADA";comentario="Rechazada EFT $suffix"}
-if ($approved.Status-ne200 -or $approved.Body.estado-ne"APROBADA") { Record "Aprobacion" "FAIL" "HTTP $($approved.Status)" } else { Record "Aprobacion" "PASS" "Solicitud $approveId" }
-if ($rejected.Status-ne200 -or $rejected.Body.estado-ne"RECHAZADA") { Record "Rechazo" "FAIL" "HTTP $($rejected.Status)" } else { Record "Rechazo" "PASS" "Solicitud $rejectId" }
+$approvedDetail=Invoke-Http GET "/solicitudes/$approveId" $AprobadorToken
+$rejectedDetail=Invoke-Http GET "/solicitudes/$rejectId" $AprobadorToken
+if ($approved.Status-ne200 -or $approvedDetail.Status-ne200 -or
+    -not (Test-SolicitudDecision $approvedDetail.Body $approveId "APROBADA")) {
+    Record "Aprobacion" "FAIL" "La consulta posterior no confirmo APROBADA"
+} else { Record "Aprobacion" "PASS" "Solicitud $approveId consultada como APROBADA" }
+if ($rejected.Status-ne200 -or $rejectedDetail.Status-ne200 -or
+    -not (Test-SolicitudDecision $rejectedDetail.Body $rejectId "RECHAZADA")) {
+    Record "Rechazo" "FAIL" "La consulta posterior no confirmo RECHAZADA"
+} else { Record "Rechazo" "PASS" "Solicitud $rejectId consultada como RECHAZADA" }
 
 $wrongRole=Invoke-Http PATCH "/solicitudes/$approveId/decision" $SolicitanteToken @{decision="RECHAZADA";comentario="operacion incompatible"}
 if ($wrongRole.Status-ne403) { Record "Rol incompatible" "FAIL" "Esperado 403" } else { Record "Rol incompatible" "PASS" "HTTP 403" }

@@ -12,6 +12,7 @@ $ErrorActionPreference="Stop"
 $repo=Split-Path -Parent(Split-Path -Parent $PSScriptRoot)
 $compose=Join-Path $repo "rabbitmq\docker-compose.demo-two-nodes.yml"
 $project="pedidos360-rabbitmq-demo-two-nodes"
+. (Join-Path $PSScriptRoot "Rabbit-Management-Request.ps1")
 
 function Plain([securestring]$Value) {
     if(-not$Value){return $null}
@@ -154,12 +155,8 @@ function New-DemoRequests(
             Body = (@{routing_key=$RoutingKey;arguments=@{}} |
                 ConvertTo-Json -Depth 5 -Compress)
         }
-        Publish = [pscustomobject]@{
-            Method = "Post"
-            Uri = "$base/exchanges/$vhost/$Exchange/publish"
-            Body = (@{properties=@{};routing_key=$RoutingKey;payload=$Payload;payload_encoding="string"} |
-                ConvertTo-Json -Depth 5 -Compress)
-        }
+        Publish = New-RabbitManagementPublishRequest -BaseUrl "http://127.0.0.1:15685" `
+            -Exchange $Exchange -RoutingKey $RoutingKey -Payload $Payload
         Consume = [pscustomobject]@{
             Method = "Post"
             Uri = "$base/queues/$vhost/$Queue/get"
@@ -183,6 +180,7 @@ function Test-DemoContracts {
         -RoutingKey "eft.test" -Payload "eft-test-message"
     if ($requests.Exchange.Method -ne "Put" -or $requests.Queue.Method -ne "Put" -or
         $requests.Binding.Method -ne "Post" -or $requests.Publish.Method -ne "Post" -or
+        $requests.Publish.ContentType -ne "application/json" -or
         $requests.Consume.Method -ne "Post" -or
         $requests.Queue.Uri -notmatch "/queues/%2F/") {
         throw "RabbitMQ REST method or vhost contract is invalid."

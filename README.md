@@ -4,7 +4,7 @@ Documentación definitiva de la Evaluación Final Transversal de Desarrollo Clou
 
 ## Estado EFT
 
-Rama `eft-final`; commit de aplicación `b892ddd618c9461c266bbaa7d6dd69757ea70f8c`.
+Estado consultado: rama `eft-final`, `HEAD` `0bfc2a0790817dfbdd3653915885dc3af4d7b7a3`. Los cambios de cierre descritos aquí quedan sin commit; no se ejecutó commit ni push.
 
 | Área | Estado y evidencia |
 |---|---|
@@ -19,8 +19,9 @@ Rama `eft-final`; commit de aplicación `b892ddd618c9461c266bbaa7d6dd69757ea70f8
 | Pruebas integrales cloud | CRUD autenticado, persistencia RDS, flujos reales Rabbit/Kafka, DLQ y operaciones administrativas siguen pendientes de autorización y/o sesión interactiva. |
 | AWS Academy | `AccessDeniedException` por denegación explícita `voc-cancel-cred`; no se modificaron recursos AWS ni se ejecutó Terraform apply. |
 | Conectividad privada de administración | Reglas Terraform locales preparadas: Rabbit Admin TCP/8084 desde el SG RabbitMQ y Kafka Admin TCP/8086 desde el SG Kafka. No aplicadas a AWS. |
+| CORS API Gateway | Terraform permite `cache-control` además de Authorization y Content-Type, en respuesta al interceptor Angular. Cambio local pendiente de `terraform apply`; no aplicado a AWS. |
 | Kafka local | Pruebas de administración temporal y resiliencia/DLT aprobadas; tópicos y consumer groups de prueba eliminados. Los contenedores Compose existentes permanecen intactos. |
-| RabbitMQ local de dos nodos | Demo aislada en RabbitMQ 4.3.6: dos nodos activos, sin particiones; exchange, cola durable temporal y binding creados; el mismo mensaje se publicó y consumió. Topología, contenedores, volúmenes y red de demo eliminados. No se alteró el clúster cloud de tres nodos. |
+| RabbitMQ local de dos nodos | Demo aislada PASS: RabbitMQ 4.3.6, dos nodos activos, sin particiones; exchange, cola durable temporal y binding; mensaje publicado y consumido. Recursos de demo limpiados. La rúbrica cloud de nodos activos sigue PENDIENTE; la demo no acredita ese requisito. |
 
 No se declara aprobada la rúbrica completa. Los resultados históricos se identifican como tales; no equivalen a una nueva prueba de extremo a extremo en esta sesión.
 
@@ -129,15 +130,23 @@ Servicios auxiliares locales:
 
 | Servicio | Puerto/ruta |
 |---|---|
+| Notificaciones | `8082` |
+| Documentos | `8083` |
 | Rabbit Admin | `8084`, `/admin/queues`, `/admin/exchanges`, `/admin/bindings` |
-| Metrics | `8085`, `/api/metrics`, `/api/metrics/requests/{solicitudId}` |
+| Analytics | `8084` por defecto; `SERVER_PORT` configurable |
+| Auditoría | `8085` |
+| Metrics | `8085` por defecto; `SERVER_PORT` configurable |
 | Kafka Admin | `8086`, rutas administrativas controladas |
-| Kafka UI | `8088` |
-| RabbitMQ Management | `15672`, `15673`, `15674` |
+| Kafka UI | `18088` en Compose local (`127.0.0.1:18088` → `8080`) |
+| RabbitMQ Management | `25682`, `25683`, `25684` en Compose local |
 
 ## PostgreSQL
 
-El backend usa PostgreSQL/JPA localmente con `jdbc:postgresql://localhost:5432/pedidos360` y Amazon RDS PostgreSQL en ECS. El esquema se administra mediante las entidades JPA y el proceso de arranque. RDS no es público y no se realizaron consultas SQL ni pruebas CRUD cloud EFT dentro de esta organización.
+El Compose de PostgreSQL publica `127.0.0.1:15432` hacia el puerto de contenedor `5432`. Los valores `POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD` se preparan desde `backend/.env.example`; la aplicación Spring Boot usa `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` derivados de esos mismos valores. No se deben incluir contraseñas reales en esta documentación.
+
+El backend también requiere `COGNITO_ISSUER` y `COGNITO_CLIENT_ID` para validar tokens en el entorno local. El issuer tiene formato `https://cognito-idp.<region>.amazonaws.com/<user-pool-id>` y el client ID corresponde al cliente público SPA; no se configura un client secret.
+
+El backend usa PostgreSQL/JPA localmente y Amazon RDS PostgreSQL en ECS. El esquema se administra mediante las entidades JPA y el proceso de arranque. RDS no es público y no se realizaron consultas SQL ni pruebas CRUD cloud EFT dentro de esta organización.
 
 La persistencia cloud se considera pendiente hasta ejecutar un flujo autenticado de creación/consulta/edición y comprobar la persistencia mediante una lectura posterior.
 
@@ -196,20 +205,25 @@ En la comprobación de solo lectura actual, Kafka UI enumeró el clúster `Pedid
 
 ```powershell
 Set-Location (git rev-parse --show-toplevel)
+if (-not (Test-Path .\backend\.env)) { Copy-Item .\backend\.env.example .\backend\.env }
+# Edit .\backend\.env and replace its local password placeholder.
 Set-Location .\backend
-docker compose up -d
+docker compose --env-file .\.env up -d
 ```
+
+PostgreSQL queda disponible para procesos del host en `localhost:15432` (el contenedor escucha en `5432`).
 
 ### 2. RabbitMQ
 
 ```powershell
 Set-Location (git rev-parse --show-toplevel)
 if (-not (Test-Path .\rabbitmq\.env)) { Copy-Item .\rabbitmq\.env.example .\rabbitmq\.env }
+# Edit .\rabbitmq\.env con credenciales exclusivamente locales.
 docker compose --env-file .\rabbitmq\.env -f .\rabbitmq\docker-compose.yml up -d
 .\rabbitmq\validate-cluster.ps1
 ```
 
-No publicar `.env`, usuario ni contraseña.
+Los puertos AMQP desde el host son `25672`, `25673` y `25674`; Management usa `25682`, `25683` y `25684`. No publicar `.env`, usuario, contraseña ni cookie.
 
 ### 3. Kafka
 
@@ -219,23 +233,82 @@ docker compose -f .\kafka\docker-compose.yml up -d
 .\kafka\validate-cluster.ps1
 ```
 
-Kafka UI: `http://127.0.0.1:8088`.
+Los brokers se anuncian al host en `localhost:19092`, `localhost:19093` y `localhost:19094`. Kafka UI: `http://127.0.0.1:18088`.
 
 ### 4. Backend
 
 ```powershell
 Set-Location (git rev-parse --show-toplevel)
 Set-Location .\backend
-$env:RABBITMQ_ADDRESSES = "localhost:5672,localhost:5673,localhost:5674"
-$env:RABBITMQ_USERNAME = "<usuario-local>"
-$env:RABBITMQ_PASSWORD = "<contraseña-local>"
+$databaseEnv = Get-Content .\.env | ConvertFrom-StringData
+$rabbitEnv = Get-Content ..\rabbitmq\.env | ConvertFrom-StringData
+$env:DB_URL = "jdbc:postgresql://localhost:15432/$($databaseEnv.POSTGRES_DB)"
+$env:DB_USERNAME = $databaseEnv.POSTGRES_USER
+$env:DB_PASSWORD = $databaseEnv.POSTGRES_PASSWORD
+$env:COGNITO_ISSUER = "https://cognito-idp.<region>.amazonaws.com/<user-pool-id>"
+$env:COGNITO_CLIENT_ID = "<public-spa-client-id>"
+$env:RABBITMQ_ADDRESSES = "localhost:25672,localhost:25673,localhost:25674"
+$env:RABBITMQ_USERNAME = $rabbitEnv.RABBITMQ_USER
+$env:RABBITMQ_PASSWORD = $rabbitEnv.RABBITMQ_PASSWORD
 $env:KAFKA_ENABLED = "true"
+$env:KAFKA_BOOTSTRAP_SERVERS = "localhost:19092,localhost:19093,localhost:19094"
 mvn spring-boot:run
 ```
 
+`DB_URL` usa `POSTGRES_DB` del `.env`; `DB_USERNAME` y `DB_PASSWORD` deben coincidir con `POSTGRES_USER` y `POSTGRES_PASSWORD`. `COGNITO_ISSUER` y `COGNITO_CLIENT_ID` son obligatorios para validar JWT localmente; utilizar el issuer y el client ID público del entorno de prueba, sin client secret. No guardar valores reales en el README ni en Git.
+
 ### 5. Microservicios
 
-Ejecutar cada servicio necesario desde su directorio con `mvn spring-boot:run`. Los puertos son 8082 (documentos), 8083 (auditoría), 8084 (Rabbit Admin), 8085 (Metrics) y 8086 (Kafka Admin); el backend usa 8080.
+Ejecutar cada proceso desde una terminal separada. Cada terminal tiene que cargar su propio entorno desde la raíz del repositorio:
+
+```powershell
+Set-Location (git rev-parse --show-toplevel)
+$rabbitEnv = Get-Content .\rabbitmq\.env | ConvertFrom-StringData
+$env:RABBITMQ_ADDRESSES = "localhost:25672,localhost:25673,localhost:25674"
+$env:RABBITMQ_USERNAME = $rabbitEnv.RABBITMQ_USER
+$env:RABBITMQ_PASSWORD = $rabbitEnv.RABBITMQ_PASSWORD
+$env:KAFKA_ENABLED = "true"
+$env:KAFKA_BOOTSTRAP_SERVERS = "localhost:19092,localhost:19093,localhost:19094"
+```
+
+| Servicio | Puerto predeterminado |
+|---|---:|
+| Notificaciones | 8082 |
+| Documentos | 8083 |
+| Rabbit Admin | 8084 |
+| Analytics | 8084 |
+| Auditoría | 8085 |
+| Metrics | 8085 |
+| Kafka Admin | 8086 |
+
+Analytics y Rabbit Admin colisionan en `8084`; Auditoría y Metrics colisionan en `8085`. Si se ejecutan juntos en el host, configurar por terminal `SERVER_PORT=18084` para Analytics y `SERVER_PORT=18085` para Metrics antes de `mvn spring-boot:run`. No es necesario alterar los puertos predeterminados en sus `application.yml`.
+
+Ejemplo, cada comando en su terminal:
+
+```powershell
+$env:SERVER_PORT = "18084"
+mvn -f .\microservices\analytics-service\pom.xml spring-boot:run
+
+# En otra terminal, usar el entorno común de arriba y:
+$env:SERVER_PORT = "18085"
+mvn -f .\microservices\metrics-service\pom.xml spring-boot:run
+```
+
+Variables de entorno usadas por los `application.yml` de backend y servicios:
+
+| Variable | Uso |
+|---|---|
+| `RABBITMQ_ADDRESSES` | Hosts AMQP separados por coma; para procesos locales usar `localhost:25672,localhost:25673,localhost:25674`. |
+| `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` | Credenciales locales desde `rabbitmq/.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`). |
+| `KAFKA_ENABLED` | Habilita productores/consumidores donde aplica; usar `true` para pruebas locales con Kafka. |
+| `KAFKA_BOOTSTRAP_SERVERS` | Brokers; para procesos del host usar `localhost:19092,localhost:19093,localhost:19094`. |
+| `KAFKA_CONSUMER_GROUP_ID` | Grupo Analytics/Metrics; defaults `pedidos360-analytics` y `pedidos360-metrics`. |
+| `KAFKA_SOLICITUDES_EVENTS_TOPIC`, `KAFKA_SOLICITUDES_ANALYTICS_TOPIC` | Tópicos de entrada/salida; defaults `pedidos360.solicitudes.events` y `pedidos360.solicitudes.analytics`. |
+| `KAFKA_PUBLISH_TIMEOUT` | Timeout de publicación; default `10s`. |
+| `KAFKA_MAX_RETRIES`, `KAFKA_RETRY_INITIAL_INTERVAL`, `KAFKA_RETRY_MAX_INTERVAL`, `KAFKA_RETRY_MULTIPLIER` | Política de reintentos; defaults `3`, `250ms`, `2s` y `2.0`. |
+| `KAFKA_ADMIN_TIMEOUT_MS` | Timeout del servicio Kafka Admin; default `5000`. |
+| `SERVER_PORT` | Puerto configurable por Analytics y Metrics; usar `18084`/`18085` al ejecutar simultáneamente con Rabbit Admin/Auditoría. |
+| `METRICS_DATASOURCE_URL`, `METRICS_DB_USERNAME`, `METRICS_DB_PASSWORD` | Datasource H2 de Metrics; defaults de desarrollo están definidos en su `application.yml`. |
 
 ### 6. Frontend
 
@@ -251,12 +324,12 @@ Abrir `http://localhost:4200`. Ajustar solo URLs públicas y IDs Cognito de `fro
 ## Pruebas acreditadas
 
 - Backend Java: 20/20 y Angular: 34/34 en las últimas ejecuciones informadas; no se repitieron.
-- Pester: 17/17 pruebas focalizadas aprobadas, incluida la sintaxis de scripts PowerShell, los contratos de reglas SG privadas y la regresión del contrato REST RabbitMQ.
+- Pester: 21/21 pruebas focalizadas aprobadas, incluida la sintaxis de PowerShell, encabezados CORS frente al interceptor, contratos Cloud Admin/Messaging/BusinessFlow y reglas SG privadas.
 - `kafka/admin-e2e.ps1`: PASS; tópico temporal con RF=3, configuración y particiones modificadas; duplicado HTTP 409, offsets activos protegidos e inactivos actualizados; recursos temporales limpiados.
 - `kafka/error-resilience-e2e.ps1`: PASS; DLT de eventos inválidos, recuperación al aparecer tópico de salida, deduplicación, métricas y agotamiento de reintentos verificados con datos sintéticos.
 - Las pruebas integrales locales RabbitMQ/PostgreSQL aprobadas anteriormente no se repitieron. La demo aislada RabbitMQ 4.3.6 acreditó exactamente dos nodos activos/en disco, cero particiones, creación del exchange/cola/binding, publicación y consumo del mismo payload; se verificó la eliminación de la topología temporal.
 - Validación de solo lectura en esta sesión: 8 tareas ECS RUNNING; API Gateway con siete rutas JWT y VPC Link disponible; Kafka UI lista 3 brokers y 4 tópicos con 3 particiones/RF=3; raíz de las UIs RabbitMQ y Kafka HTTP 200.
-- Terraform: `fmt -check -recursive` y `validate` aprobados; `git diff --check` aprobado.
+- Terraform: `terraform fmt -check -recursive`, `terraform validate` y `git diff --check` aprobados en este cierre; no se ejecutó `apply`.
 - La demo RabbitMQ usó únicamente el proyecto, la red y los volúmenes aislados `pedidos360-rabbitmq-demo-two-nodes`; al concluir no quedaron contenedores, volúmenes ni red de demo. Los Compose existentes de RabbitMQ y Kafka permanecieron intactos.
 - No se ejecutaron pruebas autenticadas cloud ni se modificó AWS. Las pruebas Kafka fueron exclusivamente locales y eliminaron sus recursos temporales.
 
@@ -279,7 +352,7 @@ Las pruebas negativas de DLQ/DLT y `rabbitmq/e2e.ps1` pueden publicar mensajes. 
 
 Terraform administra Cognito, API Gateway, VPC Link, ALB, ECS, ECR, RDS, EC2 RabbitMQ y EC2 Kafka. GitHub Actions contiene workflows de compilación y despliegue manual. AWS Academy puede usar credenciales temporales; no copiar ni registrar secretos.
 
-La cuenta AWS Academy está bloqueada por una denegación explícita de `voc-cancel-cred`. Para habilitar acceso privado a los servicios administrativos, los cambios locales añaden ingress TCP/8084 al SG de microservicios solo desde el SG RabbitMQ y TCP/8086 solo desde el SG Kafka. No hay reglas CIDR ni puertos públicos. `terraform fmt` y `terraform validate` pasaron; los cambios no se aplicaron.
+La cuenta AWS Academy estaba bloqueada por una denegación explícita de `voc-cancel-cred` en la última comprobación histórica. Para habilitar acceso privado a los servicios administrativos, los cambios locales añaden ingress TCP/8084 al SG de microservicios solo desde el SG RabbitMQ y TCP/8086 solo desde el SG Kafka. No hay reglas CIDR ni puertos públicos. La configuración CORS también incluye ahora `cache-control` para el interceptor Angular. Estos cambios Terraform requieren revisión y aplicación posterior autorizada; no se aplican en este cierre.
 
 Después de resolver IAM y revisar/aplicar esos cambios con autorización, obtener las IP privadas actuales de las tareas ECS y abrir dos sesiones SSM desde terminales separadas:
 
@@ -303,7 +376,7 @@ La cuenta utilizada es `370935937254`, región `us-east-1`. API Gateway: `https:
 
 ECS cluster: `dsy1107-romo3219801-cluster`. RabbitMQ EC2: `i-076d0a8942e0598d2`. Kafka EC2: `i-0b856ebabe64b6f72`. El state Terraform autoritativo se conserva en almacenamiento privado fuera del repositorio; no copiarlo ni publicarlo.
 
-Los ocho repositorios ECR y las imágenes fijadas por digest se verificaron anteriormente. No reconstruir ni publicar imágenes como parte de estas comprobaciones. Los cambios locales pendientes deben revisarse con `git status`; no se ejecutaron commit ni push.
+Los ocho repositorios ECR y las imágenes fijadas por digest se verificaron anteriormente. No reconstruir ni publicar imágenes como parte de estas comprobaciones. `HEAD` permanece en `0bfc2a0790817dfbdd3653915885dc3af4d7b7a3`; los cambios de cierre están pendientes en el working tree. No se ejecutan commit ni push.
 
 ## Matriz oficial de 26 indicadores
 
@@ -322,7 +395,7 @@ La ponderación y los títulos reflejan las dos rúbricas oficiales proporcionad
 | 7 | Integración y consumo de eventos RabbitMQ | 12% | `backend/src/main/java/cl/duoc/dsy1107/pedidos360/messaging/`, servicios Notificaciones/Documentos/Auditoría | PENDIENTE | Correlacionar evento EFT con ACK de consumidores cloud |
 | 8 | Dead Letter Queue RabbitMQ | 6% | `backend/src/main/java/cl/duoc/dsy1107/pedidos360/messaging/config/RabbitTopologyConfig.java`, consumidores DLQ | PENDIENTE | Mensaje EFT controlado y evidencia de redirección a cada DLQ |
 | 9 | Administración RabbitMQ | 6% | `microservices/rabbit-admin-service/`, `terraform/scripts/Test-CloudAdmin.ps1` | PENDIENTE | Operaciones temporales de exchange/queue/binding y lectura verificada |
-| 10 | Kafka cloud desplegado con Compose | 15% | `kafka/docker-compose.cloud.yml`, `kafka/init-topics.sh`; UI actual confirma 3 brokers y 4 topics | PASS | Reconfirmar ZooKeeper, ISR y min ISR |
+| 10 | Kafka cloud desplegado con Compose | 15% | `kafka/docker-compose.cloud.yml`, `kafka/init-topics.sh`; UI consultada previamente con 3 brokers y 4 topics | PASS | Reconfirmar ZooKeeper, ISR y min ISR |
 | 11 | Integración Kafka: producción, consumo y analítica | 10% | `kafka/error-resilience-e2e.ps1`: producción/consumo, analytics, métricas y DLT locales aprobados; no equivalen a evidencia AWS | PENDIENTE | Evento EFT correlacionado con Analytics y Metrics cloud |
 | 12 | Administración Kafka | 5% | `kafka/admin-e2e.ps1` probó CRUD local de tópico/grupo; `Test-CloudAdmin.ps1` pendiente en AWS | PENDIENTE | Repetir con tópico temporal en el clúster cloud |
 
@@ -330,23 +403,22 @@ La ponderación y los títulos reflejan las dos rúbricas oficiales proporcionad
 
 | # | Indicador / requisito resumido | Peso | Componente / evidencia | Estado | Pendiente |
 |---|---|---:|---|---|---|
-| 1 | Instancia API Manager/API Gateway desplegada | 7% | `terraform/apigateway.tf`; API presente, siete rutas JWT y VPC Link `AVAILABLE` | PASS | Ninguno para existencia/configuración |
-| 2 | Rutas API conectadas al backend | 9% | `terraform/apigateway.tf` integración HTTP proxy/VPC Link; rutas protegidas responden 401 sin token | PENDIENTE | Solicitud autorizada hasta backend con JWT válido |
+| 1 | Instancia API Manager/API Gateway desplegada | 7% | `terraform/apigateway.tf`; API presente y configuración local conserva orígenes, métodos y JWT; `cache-control` agregado localmente, sin aplicar | PASS | Aplicar posteriormente el cambio CORS en AWS |
+| 2 | Rutas API conectadas al backend | 9% | `terraform/apigateway.tf` integración HTTP proxy/VPC Link; rutas protegidas respondieron 401 sin token en consulta previa | PENDIENTE | Solicitud autorizada hasta backend con JWT válido |
 | 3 | Frontend conectado a API Manager, sin acceso directo al backend | 9% | `frontend/public/config.json`, `frontend/src/app/core/runtime-config.service.ts`; API URL pública de API Gateway | PENDIENTE | Acreditar flujo de UI autenticado y las solicitudes enviadas a API Gateway |
-| 4 | Validación de JWT y autorización | 10% | `terraform/apigateway.tf`, `backend/src/main/java/cl/duoc/dsy1107/pedidos360/config/SecurityConfig.java`; 401 sin token/malformado | PENDIENTE | JWT válido, scopes, acceso por rol y denegación de rol incorrecto |
+| 4 | Validación de JWT y autorización | 10% | `terraform/apigateway.tf`, `backend/src/main/java/cl/duoc/dsy1107/pedidos360/config/SecurityConfig.java`; 401 sin token/malformado en consulta previa | PENDIENTE | JWT válido, scopes, acceso por rol y denegación de rol incorrecto |
 | 5 | Tenant/pool y usuarios por perfil | 6% | Cognito pool; un usuario confirmado observado en cada grupo | PASS | Probar login de ambos perfiles sin cambiar credenciales |
-| 6 | OAuth2, OIDC y JWT | 11% | Cliente Cognito Authorization Code/PKCE, discovery OIDC HTTP 200 | PENDIENTE | Completar intercambio de código y validar JWT real |
-| 7 | Despliegue integrado en AWS | 9% | Ocho tareas ECS RUNNING, backend healthy, Amplify job 3 `SUCCEED`; EC2 Rabbit/Kafka RUNNING | PASS | Pruebas E2E funcionales siguen pendientes |
-| 8 | Demostración de dos nodos RabbitMQ | 2% | `rabbitmq/docker-compose.demo-two-nodes.yml`; RabbitMQ 4.3.6; exchange, cola durable temporal, binding, publicación y consumo del mismo mensaje por Management; recursos aislados limpiados | PASS | Ninguna para la demo local; no reducir cloud |
-| 9 | Cluster RabbitMQ funcional de dos nodos | 5% | `cluster_status`: exactamente `rabbit@demo-rabbitmq-1` y `rabbit@demo-rabbitmq-2` en `running_nodes`/`disk_nodes`; `partitions=0` | PASS | Ninguna para la topología local; el clúster cloud mantiene tres nodos |
+| 6 | OAuth2, OIDC y JWT | 11% | Cliente Cognito Authorization Code/PKCE, discovery OIDC HTTP 200 previamente informado | PENDIENTE | Completar intercambio de código y validar JWT real |
+| 7 | Despliegue integrado en AWS | 9% | Ocho tareas ECS RUNNING, backend healthy, Amplify job 3 `SUCCEED`; EC2 Rabbit/Kafka RUNNING en consultas previas | PASS | Pruebas E2E funcionales siguen pendientes |
+| 8 | Demostración de dos nodos RabbitMQ activos en cloud | 2% | Demo local PASS: Compose RabbitMQ 4.3.6 formó dos nodos; esto no acredita nodos cloud | PENDIENTE | Presentar evidencia de los dos nodos activos en el entorno cloud |
+| 9 | Cluster RabbitMQ funcional de dos nodos en cloud | 5% | Demo local PASS: ambos nodos en `running_nodes`/`disk_nodes`, sin particiones; clúster cloud tiene tres nodos | PENDIENTE | Acreditar en cloud la topología exigida sin sustituirla por la demo local |
 | 10 | Tres colas RabbitMQ principales | 6% | `backend/src/main/java/cl/duoc/dsy1107/pedidos360/messaging/config/RabbitTopologyConfig.java`; tres colas quorum informadas en verificación previa | PASS | Relectura actual de Management pendiente |
 | 11 | DLQ correspondiente a cada cola | 6% | Topología declara tres DLQ y DLX; seis colas informadas previamente | PENDIENTE | Acreditar enrutamiento real a cada DLQ |
 | 12 | Exchanges direct y topic con bindings | 5% | `RabbitTopologyConfig.java`; exchanges/bindings verificados previamente | PASS | Relectura actual de Management pendiente |
-| 13 | Dos topics Kafka, 3 particiones, RF=3 | 9% | Kafka UI actual: 4 topics, 3 particiones y 3 réplicas por topic | PASS | ISR=3/min ISR=2 no reconsultados en esta sesión |
-| 14 | Kafka UI desplegada y administración de Kafka | 6% | `kafka/docker-compose.cloud.yml`; UI HTTP 200, 3 brokers y 4 topics listados | PENDIENTE | CRUD cloud de topic temporal requiere autorización |
+| 13 | Dos topics Kafka, 3 particiones, RF=3 | 9% | Kafka UI consultada previamente: 4 topics, 3 particiones y 3 réplicas por topic | PASS | ISR=3/min ISR=2 no reconsultados en este cierre |
+| 14 | Kafka UI desplegada y administración de Kafka | 6% | `kafka/docker-compose.cloud.yml`; UI HTTP 200, 3 brokers y 4 topics listados en consulta previa | PENDIENTE | CRUD cloud de topic temporal requiere autorización |
 
-La demo RabbitMQ aislada se ejecutó en la versión local 4.3.6. El primer HTTP 400 identificó la prohibición predeterminada de colas transient no exclusivas; la cola de prueba se cambió a durable y se elimina explícitamente al terminar. El intento siguiente confirmó HTTP 405 para publicar con `PUT`; se corrigió a `POST` manteniendo `properties` en el JSON. La ejecución final acreditó ambos nodos en `running_nodes` y `disk_nodes`, cero particiones y publicación/consumo del payload idéntico. Se comprobó que la cola y el exchange temporales fueron eliminados y que no quedaron contenedores, volúmenes ni red del proyecto aislado. No se desplegó infraestructura ni se alteró el clúster cloud de tres nodos.
-
+Los indicadores 8 y 9 de presentación permanecen `PENDIENTE`: la demostración local de dos nodos fue aprobada, pero no sustituye la evidencia de nodos y cluster activos en cloud requerida por la rúbrica.
 
 ## Scripts operativos
 
