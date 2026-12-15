@@ -145,7 +145,7 @@ resource "aws_ecs_task_definition" "backend" {
   container_definitions = jsonencode([
     {
       name      = "pedidos360-backend"
-      image     = "${aws_ecr_repository.backend.repository_url}@sha256:7b3f132bf147b4ebe164aec85e18aa364789914bcb0e757599b5845b8dcda6b1"
+      image     = "${aws_ecr_repository.backend.repository_url}@sha256:0e64792b97d24fbc90b9699b2e347e88d487413624868c71e6ee5dc74448363b"
       essential = true
 
       portMappings = [
@@ -224,7 +224,7 @@ resource "aws_ecs_service" "backend" {
   launch_type      = "FARGATE"
   platform_version = "LATEST"
 
-  health_check_grace_period_seconds = 120
+  health_check_grace_period_seconds = 300
 
   network_configuration {
     subnets          = data.aws_subnets.default.ids
