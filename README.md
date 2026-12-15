@@ -378,48 +378,6 @@ ECS cluster: `dsy1107-romo3219801-cluster`. RabbitMQ EC2: `i-076d0a8942e0598d2`.
 
 Los ocho repositorios ECR y las imágenes fijadas por digest se verificaron anteriormente. No reconstruir ni publicar imágenes como parte de estas comprobaciones. `HEAD` permanece en `0bfc2a0790817dfbdd3653915885dc3af4d7b7a3`; los cambios de cierre están pendientes en el working tree. No se ejecutan commit ni push.
 
-## Matriz oficial de 26 indicadores
-
-La ponderación y los títulos reflejan las dos rúbricas oficiales proporcionadas (12 indicadores de encargo y 14 de presentación). Los requisitos se resumen para facilitar la trazabilidad; no sustituyen el texto de las pautas. `PENDIENTE` significa que falta una evidencia necesaria, no que el código no exista. Las pruebas locales no se presentan como evidencia cloud.
-
-### Encargo (12 indicadores; ponderación total 100%)
-
-| # | Indicador / requisito resumido | Peso | Componente / evidencia | Estado | Pendiente |
-|---|---|---:|---|---|---|
-| 1 | Backend Java: API de solicitudes, reglas y pruebas | 11% | `backend/`; 20/20 pruebas históricas; ECS backend RUNNING y ALB healthy en última consulta | PENDIENTE | CRUD con JWT válido y ambos roles en cloud |
-| 2 | Frontend Angular: interfaz y flujos de solicitudes | 9% | `frontend/src/app/`; 34/34 pruebas, build y Amplify job 3 `SUCCEED` | PENDIENTE | Flujo funcional autenticado contra API Gateway |
-| 3 | Frontend integrado con IDaaS | 6% | `frontend/src/app/core/auth.service.ts`, `terraform/cognito.tf`; cliente OAuth público y PKCE configurados | PENDIENTE | Login Authorization Code/PKCE real |
-| 4 | Seguridad JWT del backend/API | 6% | `terraform/apigateway.tf`, `backend/src/main/java/cl/duoc/dsy1107/pedidos360/config/SecurityConfig.java`; solicitudes sin token y malformadas rechazadas con 401 | PENDIENTE | Token Cognito válido, scopes y roles correctos |
-| 5 | Base de datos cloud | 6% | `terraform/rds.tf`, `backend/src/main/resources/application.yml` | PENDIENTE | Persistencia CRUD cloud verificable |
-| 6 | RabbitMQ desplegado con Compose en cloud | 8% | `rabbitmq/docker-compose.cloud.yml`; verificación previa de 3 nodos/6 colas; EC2 RUNNING y SSM Online | PASS | Reconfirmar topología actual con Management |
-| 7 | Integración y consumo de eventos RabbitMQ | 12% | `backend/src/main/java/cl/duoc/dsy1107/pedidos360/messaging/`, servicios Notificaciones/Documentos/Auditoría | PENDIENTE | Correlacionar evento EFT con ACK de consumidores cloud |
-| 8 | Dead Letter Queue RabbitMQ | 6% | `backend/src/main/java/cl/duoc/dsy1107/pedidos360/messaging/config/RabbitTopologyConfig.java`, consumidores DLQ | PENDIENTE | Mensaje EFT controlado y evidencia de redirección a cada DLQ |
-| 9 | Administración RabbitMQ | 6% | `microservices/rabbit-admin-service/`, `terraform/scripts/Test-CloudAdmin.ps1` | PENDIENTE | Operaciones temporales de exchange/queue/binding y lectura verificada |
-| 10 | Kafka cloud desplegado con Compose | 15% | `kafka/docker-compose.cloud.yml`, `kafka/init-topics.sh`; UI consultada previamente con 3 brokers y 4 topics | PASS | Reconfirmar ZooKeeper, ISR y min ISR |
-| 11 | Integración Kafka: producción, consumo y analítica | 10% | `kafka/error-resilience-e2e.ps1`: producción/consumo, analytics, métricas y DLT locales aprobados; no equivalen a evidencia AWS | PENDIENTE | Evento EFT correlacionado con Analytics y Metrics cloud |
-| 12 | Administración Kafka | 5% | `kafka/admin-e2e.ps1` probó CRUD local de tópico/grupo; `Test-CloudAdmin.ps1` pendiente en AWS | PENDIENTE | Repetir con tópico temporal en el clúster cloud |
-
-### Presentación (14 indicadores; ponderación total 100%)
-
-| # | Indicador / requisito resumido | Peso | Componente / evidencia | Estado | Pendiente |
-|---|---|---:|---|---|---|
-| 1 | Instancia API Manager/API Gateway desplegada | 7% | `terraform/apigateway.tf`; API presente y configuración local conserva orígenes, métodos y JWT; `cache-control` agregado localmente, sin aplicar | PASS | Aplicar posteriormente el cambio CORS en AWS |
-| 2 | Rutas API conectadas al backend | 9% | `terraform/apigateway.tf` integración HTTP proxy/VPC Link; rutas protegidas respondieron 401 sin token en consulta previa | PENDIENTE | Solicitud autorizada hasta backend con JWT válido |
-| 3 | Frontend conectado a API Manager, sin acceso directo al backend | 9% | `frontend/public/config.json`, `frontend/src/app/core/runtime-config.service.ts`; API URL pública de API Gateway | PENDIENTE | Acreditar flujo de UI autenticado y las solicitudes enviadas a API Gateway |
-| 4 | Validación de JWT y autorización | 10% | `terraform/apigateway.tf`, `backend/src/main/java/cl/duoc/dsy1107/pedidos360/config/SecurityConfig.java`; 401 sin token/malformado en consulta previa | PENDIENTE | JWT válido, scopes, acceso por rol y denegación de rol incorrecto |
-| 5 | Tenant/pool y usuarios por perfil | 6% | Cognito pool; un usuario confirmado observado en cada grupo | PASS | Probar login de ambos perfiles sin cambiar credenciales |
-| 6 | OAuth2, OIDC y JWT | 11% | Cliente Cognito Authorization Code/PKCE, discovery OIDC HTTP 200 previamente informado | PENDIENTE | Completar intercambio de código y validar JWT real |
-| 7 | Despliegue integrado en AWS | 9% | Ocho tareas ECS RUNNING, backend healthy, Amplify job 3 `SUCCEED`; EC2 Rabbit/Kafka RUNNING en consultas previas | PASS | Pruebas E2E funcionales siguen pendientes |
-| 8 | Demostración de dos nodos RabbitMQ activos en cloud | 2% | Demo local PASS: Compose RabbitMQ 4.3.6 formó dos nodos; esto no acredita nodos cloud | PENDIENTE | Presentar evidencia de los dos nodos activos en el entorno cloud |
-| 9 | Cluster RabbitMQ funcional de dos nodos en cloud | 5% | Demo local PASS: ambos nodos en `running_nodes`/`disk_nodes`, sin particiones; clúster cloud tiene tres nodos | PENDIENTE | Acreditar en cloud la topología exigida sin sustituirla por la demo local |
-| 10 | Tres colas RabbitMQ principales | 6% | `backend/src/main/java/cl/duoc/dsy1107/pedidos360/messaging/config/RabbitTopologyConfig.java`; tres colas quorum informadas en verificación previa | PASS | Relectura actual de Management pendiente |
-| 11 | DLQ correspondiente a cada cola | 6% | Topología declara tres DLQ y DLX; seis colas informadas previamente | PENDIENTE | Acreditar enrutamiento real a cada DLQ |
-| 12 | Exchanges direct y topic con bindings | 5% | `RabbitTopologyConfig.java`; exchanges/bindings verificados previamente | PASS | Relectura actual de Management pendiente |
-| 13 | Dos topics Kafka, 3 particiones, RF=3 | 9% | Kafka UI consultada previamente: 4 topics, 3 particiones y 3 réplicas por topic | PASS | ISR=3/min ISR=2 no reconsultados en este cierre |
-| 14 | Kafka UI desplegada y administración de Kafka | 6% | `kafka/docker-compose.cloud.yml`; UI HTTP 200, 3 brokers y 4 topics listados en consulta previa | PENDIENTE | CRUD cloud de topic temporal requiere autorización |
-
-Los indicadores 8 y 9 de presentación permanecen `PENDIENTE`: la demostración local de dos nodos fue aprobada, pero no sustituye la evidencia de nodos y cluster activos en cloud requerida por la rúbrica.
-
 ## Scripts operativos
 
 Los scripts en `terraform/scripts/` permiten preparar y ejecutar validaciones controladas:
@@ -435,4 +393,3 @@ Los scripts en `terraform/scripts/` permiten preparar y ejecutar validaciones co
 - `Test-RabbitTwoNodesDemo.ps1`
 - `Test-PostgresCompatibility.ps1`
 
-Los scripts de publicación, despliegue y administración requieren confirmación explícita. Los scripts cloud registran PASS, FAIL, BLOCKED o NOT RUN sin interpretar una restricción IAM como éxito.
